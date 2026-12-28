@@ -1057,7 +1057,7 @@ export default function StatsPage() {
 
         {/* Core KPIs (selbsterklärend mit klarem Titel) */}
         <section className="grid grid-cols-2 gap-3">
-          <Card className="bg-white/85 dark:bg-neutral-900/85 border border-slate-200/80 dark:border-neutral-800 shadow-sm">
+          <Card className="backdrop-blur-xl bg-white/65 dark:bg-neutral-900/55 border border-white/60 dark:border-white/10 shadow-lg shadow-slate-900/5 dark:shadow-black/25">
             <CardBody className="p-3.5 flex flex-row items-center gap-3">
               <div className="p-2 rounded-xl bg-amber-500/15 text-amber-500 shrink-0">
                 <Flame size={18} />
@@ -1078,7 +1078,7 @@ export default function StatsPage() {
             </CardBody>
           </Card>
 
-          <Card className="bg-white/85 dark:bg-neutral-900/85 border border-slate-200/80 dark:border-neutral-800 shadow-sm">
+          <Card className="backdrop-blur-xl bg-white/65 dark:bg-neutral-900/55 border border-white/60 dark:border-white/10 shadow-lg shadow-slate-900/5 dark:shadow-black/25">
             <CardBody className="p-3.5 flex flex-row items-center gap-3">
               <div className="p-2 rounded-xl bg-indigo-500/15 text-indigo-500 shrink-0">
                 <Activity size={18} />
@@ -1098,7 +1098,7 @@ export default function StatsPage() {
           </Card>
 
           {kpis.totalMinutes > 0 && (
-            <Card className="bg-white/85 dark:bg-neutral-900/85 border border-slate-200/80 dark:border-neutral-800 shadow-sm">
+            <Card className="backdrop-blur-xl bg-white/65 dark:bg-neutral-900/55 border border-white/60 dark:border-white/10 shadow-lg shadow-slate-900/5 dark:shadow-black/25">
               <CardBody className="p-3.5 flex flex-row items-center gap-3">
                 <div className="p-2 rounded-xl bg-violet-500/15 text-violet-500 shrink-0">
                   <Clock size={18} />
@@ -1121,7 +1121,7 @@ export default function StatsPage() {
           )}
 
           {(kpis.runKm > 0 || kpis.swimM > 0) && (
-            <Card className="bg-white/85 dark:bg-neutral-900/85 border border-slate-200/80 dark:border-neutral-800 shadow-sm">
+            <Card className="backdrop-blur-xl bg-white/65 dark:bg-neutral-900/55 border border-white/60 dark:border-white/10 shadow-lg shadow-slate-900/5 dark:shadow-black/25">
               <CardBody className="p-3.5 flex flex-row items-center gap-3">
                 <div className="p-2 rounded-xl bg-sky-500/15 text-sky-500 shrink-0">
                   <Route size={18} />
@@ -1148,7 +1148,7 @@ export default function StatsPage() {
         <CarouselSection title="Verlauf & Leistung">
             {/* Gesamt-Verlauf (letzte 8 Wochen: Einheiten & Minuten) */}
             {overallTrend.weeks.some((w) => w.count > 0) && (
-              <Card className="snap-center shrink-0 w-full bg-white/85 dark:bg-neutral-900/85 border border-slate-200/80 dark:border-neutral-800 shadow-sm">
+              <Card className="snap-center shrink-0 w-full backdrop-blur-xl bg-white/65 dark:bg-neutral-900/55 border border-white/60 dark:border-white/10 shadow-lg shadow-slate-900/5 dark:shadow-black/25">
             <CardBody className="p-4 space-y-3">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
@@ -1218,7 +1218,7 @@ export default function StatsPage() {
                 )}
               </div>
 
-              <div className="rounded-xl p-3 bg-slate-50 dark:bg-neutral-800/60 border border-slate-200/70 dark:border-neutral-800">
+              <div className="pt-1">
                 <ProgressionChart
                   points={overallTrend.points}
                   gradId="overallAreaGrad"
@@ -1226,8 +1226,8 @@ export default function StatsPage() {
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-2 text-xs">
-                <div className="rounded-xl p-2.5 bg-slate-50 dark:bg-neutral-800/60 border border-slate-200/70 dark:border-neutral-800">
+              <div className="grid grid-cols-2 gap-4 pt-2.5 border-t border-slate-200/60 dark:border-neutral-800/80 text-xs">
+                <div>
                   <div className="text-[11px] text-slate-500 dark:text-neutral-400">
                     {overallTrend.periodLabels.recent}
                   </div>
@@ -1235,7 +1235,7 @@ export default function StatsPage() {
                     {overallTrend.lastCount} Einh.{overallTrend.hasMinutes ? ` · ${overallTrend.lastMin}m` : ""}
                   </div>
                 </div>
-                <div className="rounded-xl p-2.5 bg-slate-50 dark:bg-neutral-800/60 border border-slate-200/70 dark:border-neutral-800">
+                <div>
                   <div className="text-[11px] text-slate-500 dark:text-neutral-400">
                     {overallTrend.periodLabels.earlier}
                   </div>
@@ -1250,7 +1250,7 @@ export default function StatsPage() {
 
         {/* Einzelne Splits Verlauf (Gym) */}
         {splitStats.length > 0 && (
-          <Card className="snap-center shrink-0 w-full bg-white/85 dark:bg-neutral-900/85 border border-slate-200/80 dark:border-neutral-800 shadow-sm">
+          <Card className="snap-center shrink-0 w-full backdrop-blur-xl bg-white/65 dark:bg-neutral-900/55 border border-white/60 dark:border-white/10 shadow-lg shadow-slate-900/5 dark:shadow-black/25">
             <CardBody className="p-4 flex flex-col justify-between gap-3">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
@@ -1298,7 +1298,7 @@ export default function StatsPage() {
               </div>
 
               {activeSplitDetail && (
-                <div className="rounded-xl p-3 bg-slate-50 dark:bg-neutral-800/60 border border-slate-200/70 dark:border-neutral-800 space-y-2.5">
+                <div className="pt-2.5 border-t border-slate-200/60 dark:border-neutral-800/80 space-y-2.5">
                   <div className="flex items-center justify-between flex-wrap gap-2 text-xs">
                     <div>
                       <span className="font-bold text-sm text-slate-900 dark:text-white">
@@ -1340,7 +1340,7 @@ export default function StatsPage() {
 
         {/* Laufen Verlauf (mehr km, länger, schneller) */}
         {runningStats && (
-          <Card className="snap-center shrink-0 w-full bg-white/85 dark:bg-neutral-900/85 border border-sky-500/25 shadow-sm">
+          <Card className="snap-center shrink-0 w-full backdrop-blur-xl bg-white/65 dark:bg-neutral-900/55 border border-sky-500/25 shadow-lg shadow-slate-900/5 dark:shadow-black/25">
             <CardBody className="p-4 space-y-3">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
@@ -1443,7 +1443,7 @@ export default function StatsPage() {
                 )}
               </div>
 
-              <div className="rounded-xl p-3 bg-slate-50 dark:bg-neutral-800/60 border border-slate-200/70 dark:border-neutral-800">
+              <div className="pt-1">
                 <ProgressionChart
                   points={runningStats.points}
                   gradId="runAreaGrad"
@@ -1462,7 +1462,7 @@ export default function StatsPage() {
 
         {/* Exercise & Progression Explorer (only if exercises logged) */}
         {exerciseStats.length > 0 && (
-          <Card className="snap-center shrink-0 w-full bg-white/85 dark:bg-neutral-900/85 border border-slate-200/80 dark:border-neutral-800 shadow-sm">
+          <Card className="snap-center shrink-0 w-full backdrop-blur-xl bg-white/65 dark:bg-neutral-900/55 border border-white/60 dark:border-white/10 shadow-lg shadow-slate-900/5 dark:shadow-black/25">
             <CardBody className="p-4 space-y-3">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
@@ -1517,7 +1517,7 @@ export default function StatsPage() {
               </div>
 
               {activeExerciseDetail && (
-                <div className="rounded-xl p-3 bg-slate-50 dark:bg-neutral-800/60 border border-slate-200/70 dark:border-neutral-800 space-y-3">
+                <div className="pt-2.5 border-t border-slate-200/60 dark:border-neutral-800/80 space-y-3">
                   <div className="flex items-center justify-between flex-wrap gap-2">
                     <div>
                       <span className="font-bold text-sm text-slate-900 dark:text-white">
@@ -1563,7 +1563,7 @@ export default function StatsPage() {
                     {activeExerciseDetail.history.slice(0, 6).map((h, i) => (
                       <div
                         key={`${h.date}-${i}`}
-                        className="shrink-0 rounded-lg px-2.5 py-1.5 bg-white dark:bg-neutral-900 border border-slate-200 dark:border-neutral-800 text-xs"
+                        className="shrink-0 rounded-lg px-2.5 py-1.5 bg-slate-100/80 dark:bg-neutral-800/70 text-xs"
                       >
                         <div className="flex items-center gap-1.5">
                           <span className="text-[10px] text-slate-400">{h.date}</span>
@@ -1587,7 +1587,7 @@ export default function StatsPage() {
 
             {/* Freies Training · Ø pro Woche */}
             {freeExerciseStats.length > 0 && (
-              <Card className="snap-center shrink-0 w-full bg-white/85 dark:bg-neutral-900/85 border border-rose-500/25 shadow-sm">
+              <Card className="snap-center shrink-0 w-full backdrop-blur-xl bg-white/65 dark:bg-neutral-900/55 border border-rose-500/25 shadow-lg shadow-slate-900/5 dark:shadow-black/25">
                 <CardBody className="p-4 space-y-3">
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-2">
@@ -1600,11 +1600,11 @@ export default function StatsPage() {
                       {freeExerciseStats.length} Übungen
                     </span>
                   </div>
-                  <div className="space-y-2 max-h-60 overflow-y-auto pr-0.5">
+                  <div className="divide-y divide-slate-200/60 dark:divide-neutral-800/80 max-h-60 overflow-y-auto pr-0.5">
                     {freeExerciseStats.map((ex) => (
                       <div
                         key={ex.name}
-                        className="rounded-xl p-2.5 bg-slate-50 dark:bg-neutral-800/60 border border-slate-200/70 dark:border-neutral-800 flex items-center justify-between gap-2"
+                        className="py-2 first:pt-0 last:pb-0 flex items-center justify-between gap-2"
                       >
                         <div className="min-w-0">
                           <div className="font-bold text-sm text-slate-900 dark:text-white truncate">
@@ -1633,7 +1633,7 @@ export default function StatsPage() {
           <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-neutral-400 px-0.5">
             Körpergewicht
           </h2>
-          <Card className="w-full bg-white/85 dark:bg-neutral-900/85 border border-slate-200/80 dark:border-neutral-800 shadow-sm">
+          <Card className="w-full backdrop-blur-xl bg-white/65 dark:bg-neutral-900/55 border border-white/60 dark:border-white/10 shadow-lg shadow-slate-900/5 dark:shadow-black/25">
             <CardBody className="p-4 space-y-3">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
@@ -1695,7 +1695,7 @@ export default function StatsPage() {
                 </Button>
               </div>
 
-              <div className="rounded-xl p-3 bg-slate-50 dark:bg-neutral-800/60 border border-slate-200/70 dark:border-neutral-800">
+              <div className="pt-1">
                 <ProgressionChart
                   points={bodyWeightStats.points}
                   gradId="bodyWeightAreaGrad"
@@ -1710,7 +1710,7 @@ export default function StatsPage() {
         {/* Thema 2: Konsistenz & Übersicht (horizontal scrollbar) */}
         <CarouselSection title="Konsistenz & Übersicht">
           {/* 12-Week Consistency Heatmap */}
-          <Card className="snap-center shrink-0 w-full bg-white/85 dark:bg-neutral-900/85 border border-slate-200/80 dark:border-neutral-800 shadow-sm">
+          <Card className="snap-center shrink-0 w-full backdrop-blur-xl bg-white/65 dark:bg-neutral-900/55 border border-white/60 dark:border-white/10 shadow-lg shadow-slate-900/5 dark:shadow-black/25">
           <CardBody className="p-4 space-y-3">
             <div className="flex items-center justify-between">
               <h2 className="text-sm font-bold text-slate-900 dark:text-white">
@@ -1744,7 +1744,7 @@ export default function StatsPage() {
 
         {/* 8-Week Volume Chart (only if minutes logged) */}
         {weeklyBars.hasAnyMinutes && (
-          <Card className="snap-center shrink-0 w-full bg-white/85 dark:bg-neutral-900/85 border border-slate-200/80 dark:border-neutral-800 shadow-sm">
+          <Card className="snap-center shrink-0 w-full backdrop-blur-xl bg-white/65 dark:bg-neutral-900/55 border border-white/60 dark:border-white/10 shadow-lg shadow-slate-900/5 dark:shadow-black/25">
             <CardBody className="p-4 space-y-3">
               <div className="flex items-center justify-between">
                 <h2 className="text-sm font-bold text-slate-900 dark:text-white">
@@ -1791,7 +1791,7 @@ export default function StatsPage() {
 
           {/* Verteilung */}
           {distribution.length > 0 && (
-            <Card className="snap-center shrink-0 w-full bg-white/85 dark:bg-neutral-900/85 border border-slate-200/80 dark:border-neutral-800 shadow-sm">
+            <Card className="snap-center shrink-0 w-full backdrop-blur-xl bg-white/65 dark:bg-neutral-900/55 border border-white/60 dark:border-white/10 shadow-lg shadow-slate-900/5 dark:shadow-black/25">
               <CardBody className="p-4 flex flex-col justify-between gap-3">
                 <h2 className="text-sm font-bold text-slate-900 dark:text-white">
                   Verteilung
@@ -1806,11 +1806,11 @@ export default function StatsPage() {
                       />
                     ))}
                   </div>
-                  <div className="grid grid-cols-2 gap-2">
+                  <div className="grid grid-cols-2 gap-x-4 gap-y-2 pt-1">
                     {distribution.map((d) => (
                       <div
                         key={d.key}
-                        className="rounded-xl p-2.5 bg-slate-50 dark:bg-neutral-800/60 border border-slate-200/70 dark:border-neutral-800 flex items-center justify-between text-xs"
+                        className="flex items-center justify-between text-xs py-0.5"
                       >
                         <div className="flex items-center gap-1.5 min-w-0">
                           <span className={`w-2 h-2 rounded-full shrink-0 ${d.dotClass}`} />
@@ -1831,7 +1831,7 @@ export default function StatsPage() {
 
           {/* Durchschnitte & Ziele */}
           {(insights.hasGym || exerciseStats.length > 0) && (
-            <Card className="snap-center shrink-0 w-full bg-white/85 dark:bg-neutral-900/85 border border-slate-200/80 dark:border-neutral-800 shadow-sm">
+            <Card className="snap-center shrink-0 w-full backdrop-blur-xl bg-white/65 dark:bg-neutral-900/55 border border-white/60 dark:border-white/10 shadow-lg shadow-slate-900/5 dark:shadow-black/25">
               <CardBody className="p-4 flex flex-col justify-between gap-3">
                 <div className="flex items-center gap-2">
                   <Sparkles size={15} className="text-indigo-500" />
@@ -1839,9 +1839,9 @@ export default function StatsPage() {
                     Durchschnitte & Ziele
                   </h2>
                 </div>
-                <div className="grid grid-cols-1 gap-2 text-xs">
+                <div className="divide-y divide-slate-200/60 dark:divide-neutral-800/80 text-xs">
                   {insights.hasGym && (
-                    <div className="rounded-xl p-3 bg-slate-50 dark:bg-neutral-800/60 border border-slate-200/70 dark:border-neutral-800">
+                    <div className="py-2 first:pt-0 last:pb-0">
                       <div className="text-slate-500 dark:text-neutral-400">
                         Gym Split ({activeSplitLabel})
                       </div>
@@ -1858,7 +1858,7 @@ export default function StatsPage() {
                   {exerciseStats.slice(0, 2).map((ex) => (
                     <div
                       key={ex.name}
-                      className="rounded-xl p-3 bg-slate-50 dark:bg-neutral-800/60 border border-slate-200/70 dark:border-neutral-800"
+                      className="py-2 first:pt-0 last:pb-0"
                     >
                       <div className="text-slate-500 dark:text-neutral-400">{ex.name}</div>
                       <div className="text-sm font-bold text-slate-900 dark:text-white mt-0.5">
@@ -1876,7 +1876,7 @@ export default function StatsPage() {
         {(testComparisons.length > 0 || activeDisciplineStats.length > 0) && (
           <CarouselSection title="Testwoche & Disziplinen">
             {testComparisons.length > 0 && (
-              <Card className="snap-center shrink-0 w-full bg-white/85 dark:bg-neutral-900/85 border border-amber-500/30 shadow-sm">
+              <Card className="snap-center shrink-0 w-full backdrop-blur-xl bg-white/65 dark:bg-neutral-900/55 border border-amber-500/30 shadow-lg shadow-slate-900/5 dark:shadow-black/25">
                 <CardBody className="p-4 space-y-3">
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
@@ -1898,11 +1898,11 @@ export default function StatsPage() {
                             {tc.prevDate ? ` vs. ${tc.prevDate}` : ""}
                           </span>
                         </div>
-                        <div className="space-y-1">
+                        <div className="divide-y divide-slate-200/60 dark:divide-neutral-800/80">
                           {tc.rows.map((r, i) => (
                             <div
                               key={`${r.name}-${i}`}
-                              className="rounded-xl p-2 bg-slate-50 dark:bg-neutral-800/60 border border-slate-200/70 dark:border-neutral-800 flex items-center justify-between text-xs"
+                              className="py-1.5 flex items-center justify-between text-xs"
                             >
                               <span className="font-semibold text-slate-800 dark:text-neutral-100 truncate">
                                 {r.name}
@@ -1968,7 +1968,7 @@ export default function StatsPage() {
             )}
 
             {activeDisciplineStats.length > 0 && (
-              <Card className="snap-center shrink-0 w-full bg-white/85 dark:bg-neutral-900/85 border border-slate-200/80 dark:border-neutral-800 shadow-sm">
+              <Card className="snap-center shrink-0 w-full backdrop-blur-xl bg-white/65 dark:bg-neutral-900/55 border border-white/60 dark:border-white/10 shadow-lg shadow-slate-900/5 dark:shadow-black/25">
                 <CardBody className="p-4 space-y-3">
                   <div className="flex items-center justify-between">
                     <h2 className="text-sm font-bold text-slate-900 dark:text-white">
@@ -1978,13 +1978,13 @@ export default function StatsPage() {
                       {activeDisciplineStats.length} aktiv
                     </span>
                   </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-3 pt-1">
                     {activeDisciplineStats.map((d) => {
                       const DIcon = Icons[d.icon] || Icons.Dumbbell;
                       return (
                         <div
                           key={d.key}
-                          className="rounded-xl p-3 bg-slate-50 dark:bg-neutral-800/60 border border-slate-200/70 dark:border-neutral-800 space-y-1.5"
+                          className="space-y-1.5"
                         >
                           <div className="flex items-center justify-between">
                             <div className="flex items-center gap-2">

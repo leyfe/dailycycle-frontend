@@ -43,6 +43,7 @@ import Background from "../components/ui/Background.jsx";
 import BottomNav from "../components/layout/BottomNav.jsx";
 import HabitIntensityModal from "../components/habits/HabitIntensityModal.jsx";
 import { GYM_SPLIT_LIST } from "@/utils/gymSplits";
+import { inferDiscipline } from "@/utils/trainingConfig";
 
 export default function SettingsPage() {
   const navigate = useNavigate();
@@ -64,7 +65,18 @@ export default function SettingsPage() {
     saveGroup,
     deleteGroup,
     reorderGroups,
+    saveHabit,
   } = useContext(AppContext);
+
+  const ungroupedRoutines = (habits || []).filter((h) => {
+    if (h.type === "bad") return false;
+    const disc = inferDiscipline(h);
+    if (disc !== "running" && disc !== "swimming" && disc !== "stretching") return false;
+    return !(groups || []).some((g) => String(g.id) === String(h.group_id));
+  });
+  const hasFallbackGroup =
+    ungroupedRoutines.length > 0 &&
+    !(groups || []).some((g) => g.name === "Ausdauer & Mobility");
 
   const [showGroupModal, setShowGroupModal] = useState(false);
   const [showGymDaysPicker, setShowGymDaysPicker] = useState(false);
@@ -285,7 +297,7 @@ export default function SettingsPage() {
         </header>
 
         {/* Gym Split & Wochenziel */}
-        <Card className="bg-white/85 dark:bg-neutral-900/85 border border-slate-200/80 dark:border-neutral-800 shadow-sm">
+        <Card className="backdrop-blur-xl bg-white/65 dark:bg-neutral-900/55 border border-white/60 dark:border-white/10 shadow-lg shadow-slate-900/5 dark:shadow-black/25">
           <CardBody className="p-4 space-y-3.5">
             <div className="flex items-center gap-2.5">
               <div className="p-2 rounded-xl bg-indigo-500/15 text-indigo-500 shrink-0">
@@ -314,8 +326,8 @@ export default function SettingsPage() {
                     }}
                     className={`w-full text-left p-3 rounded-xl border transition-all flex items-center justify-between ${
                       active
-                        ? "bg-indigo-500/15 border-indigo-500/50 text-slate-900 dark:text-white"
-                        : "bg-slate-50 dark:bg-neutral-800/60 border-slate-200 dark:border-neutral-800 text-slate-600 dark:text-neutral-300"
+                        ? "bg-indigo-500/15 border-indigo-500/40 text-slate-900 dark:text-white"
+                        : "bg-slate-100/60 dark:bg-neutral-800/40 border-transparent hover:bg-slate-100 dark:hover:bg-neutral-800/70 text-slate-600 dark:text-neutral-300"
                     }`}
                   >
                     <div>
@@ -372,7 +384,7 @@ export default function SettingsPage() {
         </Card>
 
         {/* Routine-Gruppen */}
-        <Card className="bg-white/85 dark:bg-neutral-900/85 border border-slate-200/80 dark:border-neutral-800 shadow-sm">
+        <Card className="backdrop-blur-xl bg-white/65 dark:bg-neutral-900/55 border border-white/60 dark:border-white/10 shadow-lg shadow-slate-900/5 dark:shadow-black/25">
           <CardBody className="p-4 space-y-3.5">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2.5">
@@ -400,9 +412,49 @@ export default function SettingsPage() {
               </Button>
             </div>
 
-            {Array.isArray(groups) && groups.length > 0 && (
-              <div className="divide-y divide-slate-200/70 dark:divide-neutral-800 rounded-xl bg-slate-50/80 dark:bg-neutral-800/50 border border-slate-200/70 dark:border-neutral-800 px-3">
-                {groups.map((g, idx) => {
+            {(Array.isArray(groups) && groups.length > 0 || hasFallbackGroup) && (
+              <div className="divide-y divide-slate-200/60 dark:divide-neutral-800/80 pt-1">
+                {hasFallbackGroup && (
+                  <div className="py-2.5">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2">
+                          <span
+                            className="w-2.5 h-2.5 rounded-full shrink-0"
+                            style={{ backgroundColor: "#6366f1" }}
+                          />
+                          <span className="text-xs font-bold text-slate-900 dark:text-white truncate">
+                            Ausdauer &amp; Mobility
+                          </span>
+                          <span className="text-[10px] px-1.5 py-0.5 rounded-md bg-slate-100 dark:bg-neutral-800 text-slate-500 dark:text-neutral-400">
+                            Standard
+                          </span>
+                        </div>
+                        <div className="text-[11px] text-slate-500 dark:text-neutral-400 mt-0.5 pl-4 truncate">
+                          {ungroupedRoutines.map((h) => h.name).join(" · ")}
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        aria-label="Gruppe Ausdauer & Mobility bearbeiten"
+                        onClick={() => {
+                          setGroupModalDraft({
+                            id: null,
+                            name: "Ausdauer & Mobility",
+                            color: "#6366f1",
+                            sort_order: groups?.length || 0,
+                            assignUngrouped: true,
+                          });
+                          setShowGroupModal(true);
+                        }}
+                        className="p-1 rounded-lg text-slate-400 hover:text-indigo-500 shrink-0"
+                      >
+                        <Pencil size={13} />
+                      </button>
+                    </div>
+                  </div>
+                )}
+                {(groups || []).map((g, idx) => {
                   const assignedHabits = (habits || []).filter(
                     (h) => String(h.group_id) === String(g.id)
                   );
@@ -481,7 +533,7 @@ export default function SettingsPage() {
         </Card>
 
         {/* Trainings-Präferenzen */}
-        <Card className="bg-white/85 dark:bg-neutral-900/85 border border-slate-200/80 dark:border-neutral-800 shadow-sm">
+        <Card className="backdrop-blur-xl bg-white/65 dark:bg-neutral-900/55 border border-white/60 dark:border-white/10 shadow-lg shadow-slate-900/5 dark:shadow-black/25">
           <CardBody className="p-4 space-y-3.5">
             <div className="flex items-center gap-2.5">
               <div className="p-2 rounded-xl bg-violet-500/15 text-violet-500 shrink-0">
@@ -584,7 +636,7 @@ export default function SettingsPage() {
         </Card>
 
         {/* Erscheinungsbild */}
-        <Card className="bg-white/85 dark:bg-neutral-900/85 border border-slate-200/80 dark:border-neutral-800 shadow-sm">
+        <Card className="backdrop-blur-xl bg-white/65 dark:bg-neutral-900/55 border border-white/60 dark:border-white/10 shadow-lg shadow-slate-900/5 dark:shadow-black/25">
           <CardBody className="p-4 flex flex-row items-center justify-between">
             <div className="flex items-center gap-2.5">
               <div className="p-2 rounded-xl bg-cyan-500/15 text-cyan-500">
@@ -610,7 +662,7 @@ export default function SettingsPage() {
         </Card>
 
         {/* Daten & Backup */}
-        <Card className="bg-white/85 dark:bg-neutral-900/85 border border-slate-200/80 dark:border-neutral-800 shadow-sm">
+        <Card className="backdrop-blur-xl bg-white/65 dark:bg-neutral-900/55 border border-white/60 dark:border-white/10 shadow-lg shadow-slate-900/5 dark:shadow-black/25">
           <CardBody className="p-4 space-y-3">
             <div className="flex items-center gap-2.5">
               <div className="p-2 rounded-xl bg-sky-500/15 text-sky-500">
@@ -663,7 +715,7 @@ export default function SettingsPage() {
         </Card>
 
         {/* Account & Logout */}
-        <Card className="bg-white/85 dark:bg-neutral-900/85 border border-slate-200/80 dark:border-neutral-800 shadow-sm">
+        <Card className="backdrop-blur-xl bg-white/65 dark:bg-neutral-900/55 border border-white/60 dark:border-white/10 shadow-lg shadow-slate-900/5 dark:shadow-black/25">
           <CardBody className="p-4 flex flex-row items-center justify-between gap-3">
             <div className="flex items-center gap-2.5 min-w-0">
               <div className="p-2 rounded-xl bg-slate-200/70 dark:bg-neutral-800 text-slate-600 dark:text-neutral-300 shrink-0">
@@ -757,9 +809,15 @@ export default function SettingsPage() {
                 </Button>
                 <Button
                   className="bg-gradient-to-r from-indigo-500 to-violet-600 text-white font-semibold"
-                  onPress={() => {
+                  onPress={async () => {
                     if (!groupModalDraft.name.trim()) return;
-                    saveGroup(groupModalDraft);
+                    const assign = !!groupModalDraft.assignUngrouped;
+                    const created = await saveGroup(groupModalDraft);
+                    if (assign && created?.id) {
+                      for (const h of ungroupedRoutines) {
+                        await saveHabit({ ...h, group_id: created.id });
+                      }
+                    }
                     closeModal();
                   }}
                 >

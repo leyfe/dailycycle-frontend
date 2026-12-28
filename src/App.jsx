@@ -1,7 +1,7 @@
 // src/App.jsx
-import React, { useContext } from "react";
+import React, { useContext, useEffect } from "react";
 import { Routes, Route, useLocation } from "react-router-dom";
-import { Toaster } from "react-hot-toast";
+import toast, { Toaster, useToasterStore } from "react-hot-toast";
 import { AppProvider } from "./context/AppContext";
 import { AuthContext } from "./context/AuthContext";
 
@@ -11,6 +11,24 @@ import CalendarPage from "./pages/CalendarPage";
 import StatsPage from "./pages/StatsPage";
 import SettingsPage from "./pages/SettingsPage";
 import ActiveSessionBar from "./components/gym/ActiveSessionBar";
+
+function ToastAutoCleaner() {
+  const { toasts } = useToasterStore();
+
+  useEffect(() => {
+    const timers = [];
+    for (const t of toasts) {
+      if (t.duration === Infinity) continue;
+      const ms = (typeof t.duration === "number" ? t.duration : 2400) + 450;
+      const elapsed = Date.now() - (t.createdAt || Date.now());
+      const remaining = Math.max(150, ms - elapsed);
+      timers.push(setTimeout(() => toast.remove(t.id), remaining));
+    }
+    return () => timers.forEach(clearTimeout);
+  }, [toasts]);
+
+  return null;
+}
 
 export default function App() {
   const { user } = useContext(AuthContext);
@@ -34,6 +52,7 @@ export default function App() {
       </div>
 
       <ActiveSessionBar />
+      <ToastAutoCleaner />
       <Toaster
         position="top-center"
         containerStyle={{

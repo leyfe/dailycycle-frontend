@@ -128,10 +128,29 @@ export default function HabitGroup({
 
         {/* ✅ Gruppenfortschritt */}
         <div className="flex items-center gap-3 w-[40%]">
-          <div className="h-2 w-full rounded bg-slate-200 dark:bg-neutral-800 overflow-hidden">
+          <div className="h-2 w-full rounded-full bg-slate-200 dark:bg-neutral-800 overflow-hidden">
             <div
-              className={`h-full bg-${groupColor}-500 transition-all`}
-              style={{ width: `${pct}%` }}
+              className={`h-full rounded-full transition-all ${
+                groupColor?.startsWith("#")
+                  ? ""
+                  : groupColor === "violet"
+                  ? "bg-violet-500"
+                  : groupColor === "sky"
+                  ? "bg-sky-500"
+                  : groupColor === "emerald"
+                  ? "bg-emerald-500"
+                  : groupColor === "amber"
+                  ? "bg-amber-500"
+                  : groupColor === "rose"
+                  ? "bg-rose-500"
+                  : groupColor === "blue"
+                  ? "bg-blue-500"
+                  : "bg-gradient-to-r from-indigo-500 to-violet-500"
+              }`}
+              style={{
+                width: `${pct}%`,
+                ...(groupColor?.startsWith("#") ? { backgroundColor: groupColor } : {}),
+              }}
             />
           </div>
           <span className="text-xs text-slate-500 dark:text-neutral-500">{pct}%</span>

@@ -230,10 +230,10 @@ export default function CalendarPage() {
                     : "Testwoche für diese Woche geplant"
                 );
               }}
-              className={`text-xs font-semibold ${
+              className={`text-xs font-medium ${
                 isSelectedPlannedTest
-                  ? "bg-amber-500 text-white shadow-sm shadow-amber-500/25"
-                  : "bg-amber-500/15 text-amber-600 dark:text-amber-400"
+                  ? "bg-amber-500/15 text-amber-600 dark:text-amber-400"
+                  : "text-slate-600 dark:text-neutral-300"
               }`}
             >
               {isSelectedPlannedTest ? "Testwoche ✓" : "Testwoche planen"}
@@ -255,7 +255,7 @@ export default function CalendarPage() {
         </header>
 
         {/* Active Split Banner for Selected Date + Planner Trigger */}
-        <section className="rounded-2xl p-3 bg-white/85 dark:bg-neutral-900/85 border border-slate-200/80 dark:border-neutral-800 flex items-center justify-between gap-2">
+        <section className="rounded-2xl p-3 backdrop-blur-xl bg-white/65 dark:bg-neutral-900/55 border border-white/60 dark:border-white/10 shadow-lg shadow-slate-900/5 dark:shadow-black/25 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5 min-w-0">
             <div className="p-2 rounded-xl bg-indigo-500/15 text-indigo-500 shrink-0">
               <Dumbbell size={16} />
@@ -283,7 +283,7 @@ export default function CalendarPage() {
         </section>
 
         {/* Month Grid */}
-        <section className="rounded-2xl p-3.5 bg-white/85 dark:bg-neutral-900/85 border border-slate-200/80 dark:border-neutral-800 space-y-3">
+        <section className="rounded-2xl p-3.5 backdrop-blur-xl bg-white/65 dark:bg-neutral-900/55 border border-white/60 dark:border-white/10 shadow-lg shadow-slate-900/5 dark:shadow-black/25 space-y-3">
           <div className="flex items-center justify-between">
             <Button
               isIconOnly
@@ -347,7 +347,8 @@ export default function CalendarPage() {
               const isSelected = cell.iso === selectedISO;
               const isToday = cell.iso === todayISO;
               const inTestWeek = isDateInTestWeek(cell.iso);
-              const hasTest = cell.tests.length > 0 || inTestWeek;
+              const hasLoggedTest = cell.tests.length > 0;
+              const hasTest = hasLoggedTest || inTestWeek;
               const uniqueDiscs = Array.from(
                 new Set(cell.sessions.map((s) => s.discipline || "gym"))
               );
@@ -361,11 +362,11 @@ export default function CalendarPage() {
                     isSelected
                       ? "bg-gradient-to-br from-indigo-500 to-violet-600 text-white font-bold shadow-md shadow-indigo-500/30"
                       : isToday
-                      ? `bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 font-bold${inTestWeek ? " ring-1 ring-amber-400/50" : ""}`
-                      : inTestWeek
-                      ? "bg-amber-500/10 ring-1 ring-amber-400/35 text-slate-800 dark:text-neutral-100 font-semibold"
-                      : cell.sessions.length > 0 || hasTest
+                      ? "bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 font-bold"
+                      : cell.sessions.length > 0 || hasLoggedTest
                       ? "bg-slate-100/80 dark:bg-neutral-800/80 text-slate-800 dark:text-neutral-100 font-semibold"
+                      : inTestWeek
+                      ? "text-slate-600 dark:text-neutral-300 hover:bg-slate-100/60 dark:hover:bg-neutral-800/40"
                       : "text-slate-500 dark:text-neutral-400 hover:bg-slate-100/60 dark:hover:bg-neutral-800/40"
                   }`}
                 >
@@ -374,8 +375,14 @@ export default function CalendarPage() {
                     <div className="flex items-center gap-0.5">
                       {hasTest && (
                         <span
-                          className={`w-1.5 h-1.5 rounded-full ${
-                            isSelected ? "bg-amber-300" : "bg-amber-400"
+                          className={`rounded-full ${
+                            hasLoggedTest ? "w-1.5 h-1.5" : "w-1 h-1"
+                          } ${
+                            isSelected
+                              ? "bg-amber-300"
+                              : hasLoggedTest
+                              ? "bg-amber-400"
+                              : "bg-amber-400/65"
                           }`}
                         />
                       )}
@@ -415,10 +422,10 @@ export default function CalendarPage() {
           </div>
 
           {isSelectedPlannedTest && selectedTests.length === 0 && (
-            <div className="rounded-2xl p-3 bg-amber-500/10 border border-amber-500/30 flex items-center gap-2.5 text-xs text-amber-700 dark:text-amber-300">
-              <Trophy size={15} className="text-amber-500 shrink-0" />
+            <div className="px-1 flex items-center gap-2 text-xs text-amber-600/85 dark:text-amber-400/85">
+              <Trophy size={13} className="shrink-0" />
               <span>
-                <strong>Testwoche geplant:</strong> In dieser Woche werden bei jedem Training Gewichte & Zeiten pro Split-Tag getrackt.
+                Testwoche geplant · Gewichte &amp; Zeiten werden pro Split-Tag getrackt.
               </span>
             </div>
           )}
@@ -469,7 +476,7 @@ export default function CalendarPage() {
           ))}
 
           {selectedSessions.length === 0 && selectedTests.length === 0 ? (
-            <div className="rounded-2xl py-6 px-4 text-center bg-white/60 dark:bg-neutral-900/50 border border-slate-200/70 dark:border-neutral-800/80 text-xs text-slate-500 dark:text-neutral-400">
+            <div className="py-6 px-4 text-center text-xs text-slate-400 dark:text-neutral-500">
               Kein Training an diesem Tag geloggt.
             </div>
           ) : (
@@ -487,7 +494,7 @@ export default function CalendarPage() {
                 return (
                   <div
                     key={s.id}
-                    className="rounded-2xl p-3.5 bg-white/85 dark:bg-neutral-900/85 border border-slate-200/80 dark:border-neutral-800 flex items-center justify-between gap-3"
+                    className="rounded-2xl p-3.5 backdrop-blur-xl bg-white/65 dark:bg-neutral-900/55 border border-white/60 dark:border-white/10 shadow-lg shadow-slate-900/5 dark:shadow-black/25 flex items-center justify-between gap-3"
                   >
                     <div className="flex items-start gap-3 min-w-0">
                       <div className={`p-2 rounded-xl border shrink-0 ${meta.badgeClass}`}>

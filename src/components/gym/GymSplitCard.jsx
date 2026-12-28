@@ -113,10 +113,10 @@ export default function GymSplitCard({ onLogSplitDay }) {
   return (
     <>
       <Card
-        className={`relative overflow-visible bg-white/90 dark:bg-neutral-900/90 shadow-sm transition-all duration-500 ${
+        className={`relative overflow-visible backdrop-blur-xl bg-white/65 dark:bg-neutral-900/55 shadow-lg shadow-slate-900/5 dark:shadow-black/25 transition-all duration-500 ${
           goalReached
             ? "border border-emerald-500/35 shadow-emerald-500/10"
-            : "border border-slate-200/80 dark:border-neutral-800"
+            : "border border-white/60 dark:border-white/10"
         } ${celebrate ? "animate-shake" : ""}`}
       >
         <div className="pointer-events-none absolute inset-0 flex items-center justify-center z-20">

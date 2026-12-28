@@ -251,7 +251,7 @@ export default function HomePage() {
           </div>
 
           {daySessions.length === 0 ? (
-            <div className="rounded-2xl py-5 px-4 text-center bg-white/60 dark:bg-neutral-900/50 border border-slate-200/70 dark:border-neutral-800/80 text-xs text-slate-500 dark:text-neutral-400">
+            <div className="py-5 px-4 text-center text-xs text-slate-400 dark:text-neutral-500">
               Noch nichts für diesen Tag eingetragen.
             </div>
           ) : (
@@ -269,7 +269,7 @@ export default function HomePage() {
                 return (
                   <div
                     key={s.id}
-                    className="rounded-2xl p-3.5 bg-white/85 dark:bg-neutral-900/85 border border-slate-200/80 dark:border-neutral-800 flex items-center justify-between gap-3"
+                    className="rounded-2xl p-3.5 backdrop-blur-xl bg-white/65 dark:bg-neutral-900/55 border border-white/60 dark:border-white/10 shadow-lg shadow-slate-900/5 dark:shadow-black/25 flex items-center justify-between gap-3"
                   >
                     <div className="flex items-start gap-3 min-w-0">
                       <div className={`p-2 rounded-xl border shrink-0 ${meta.badgeClass}`}>

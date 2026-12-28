@@ -28,6 +28,9 @@ import {
   getExercisesForDay,
   getNextSplitDay,
 } from "@/utils/gymSplits";
+import LongTimerModal from "../gym/LongTimerModal";
+
+const LONG_TIMER_SEC = 90 * 60; // 1,5 Stunden
 
 const FREE_EXERCISES = [
   "Liegestütze",
@@ -95,6 +98,9 @@ export default function HabitIntensityModal({
   const [liveElapsedSec, setLiveElapsedSec] = useState(0);
   const [logMode, setLogMode] = useState("training");
   const [bwInput, setBwInput] = useState("");
+  const [sheetDragY, setSheetDragY] = useState(0);
+  const [showLongTimerPrompt, setShowLongTimerPrompt] = useState(false);
+  const sheetTouchStartY = useRef(null);
   const autoStartedLiveRef = useRef(false);
 
   useEffect(() => {
@@ -257,6 +263,25 @@ export default function HabitIntensityModal({
         : null;
     setBwInput(latestBw != null ? String(latestBw) : "");
     autoStartedLiveRef.current = false;
+
+    if (isPlannedTestToday && !isEditMode && !resumeActiveSession) {
+      toast.custom(
+        (t) => (
+          <div
+            onClick={() => toast.remove(t.id)}
+            className="w-[calc(100vw-32px)] max-w-sm rounded-2xl px-4 py-3 bg-gradient-to-r from-amber-500 via-orange-500 to-amber-500 text-white shadow-xl shadow-amber-500/35 border border-amber-300/40 flex items-center gap-3 cursor-pointer animate-pop"
+          >
+            <div className="w-9 h-9 rounded-xl bg-white/20 flex items-center justify-center shrink-0">
+              <Trophy size={18} className="text-white" />
+            </div>
+            <div className="text-sm font-bold leading-tight">
+              Testwoche aktiv!
+            </div>
+          </div>
+        ),
+        { duration: 3400, id: "testweek-active" }
+      );
+    }
 
     if (isLiveMode) {
       autoStartedLiveRef.current = true;
@@ -452,7 +477,21 @@ export default function HabitIntensityModal({
     return null;
   }, [discipline, distance, effectiveDuration]);
 
-  const handleSave = async () => {
+  const handleSave = async (overrideDuration = null) => {
+    if (saving) return;
+
+    // Ask if user forgot to stop timer when live session ran >= 1.5h and no manual duration was entered
+    if (
+      typeof overrideDuration !== "number" &&
+      !isEditMode &&
+      isLiveMode &&
+      !(Number(duration) > 0) &&
+      liveElapsedSec >= LONG_TIMER_SEC
+    ) {
+      setShowLongTimerPrompt(true);
+      return;
+    }
+
     setSaving(true);
     try {
       const iso = toISO(targetDate);
@@ -489,12 +528,17 @@ export default function HabitIntensityModal({
           ? focus
           : meta.label);
 
+      const effectiveDur =
+        typeof overrideDuration === "number" && overrideDuration > 0
+          ? overrideDuration
+          : Number(duration) || 0;
+
       const payload = {
         habit_id: habit?.id || null,
         habit_name: resolvedName,
         discipline,
         intensity: Number(intensity),
-        duration: Number(duration) || 0,
+        duration: effectiveDur,
         distance:
           discipline === "running" || discipline === "swimming"
             ? Number(distance) || 0
@@ -577,18 +621,61 @@ export default function HabitIntensityModal({
   };
 
   return (
+    <>
     <Modal
       isOpen={isOpen}
-      onOpenChange={onClose}
+      onOpenChange={(open) => {
+        if (!open) {
+          setSheetDragY(0);
+          onClose();
+        }
+      }}
+      hideCloseButton
       placement="bottom-center"
       backdrop="blur"
       scrollBehavior="inside"
       className="max-w-full sm:max-w-lg m-0 sm:m-auto"
     >
-      <ModalContent className="bg-white dark:bg-neutral-900 border border-slate-200 dark:border-neutral-800 rounded-t-3xl sm:rounded-2xl max-h-[90dvh]">
+      <ModalContent
+        style={{
+          transform: sheetDragY > 0 ? `translateY(${sheetDragY}px)` : undefined,
+          transition:
+            sheetDragY === 0
+              ? "transform 200ms cubic-bezier(0.22, 1, 0.36, 1)"
+              : "none",
+        }}
+        className="bg-white dark:bg-neutral-900 border border-slate-200 dark:border-neutral-800 rounded-t-3xl sm:rounded-2xl max-h-[90dvh]"
+      >
         {(closeModal) => (
           <>
-            <ModalHeader className="flex items-center justify-between gap-2 px-4 pt-4 pb-2">
+            <div
+              onTouchStart={(e) => {
+                sheetTouchStartY.current = e.touches[0].clientY;
+              }}
+              onTouchMove={(e) => {
+                if (sheetTouchStartY.current === null) return;
+                const dy = e.touches[0].clientY - sheetTouchStartY.current;
+                if (dy > 0) setSheetDragY(dy);
+              }}
+              onTouchEnd={() => {
+                if (sheetDragY > 75) {
+                  setSheetDragY(0);
+                  sheetTouchStartY.current = null;
+                  onClose();
+                } else {
+                  setSheetDragY(0);
+                  sheetTouchStartY.current = null;
+                }
+              }}
+              onTouchCancel={() => {
+                setSheetDragY(0);
+                sheetTouchStartY.current = null;
+              }}
+            >
+              <div className="flex justify-center pt-2.5 pb-0.5 cursor-grab active:cursor-grabbing">
+                <span className="w-10 h-1 rounded-full bg-slate-300 dark:bg-neutral-700" />
+              </div>
+              <ModalHeader className="flex items-center justify-between gap-2 px-4 pt-3 sm:pt-4 pb-2">
               <div className="flex items-center gap-3 min-w-0">
                 <div
                   className={`p-2 rounded-xl border shrink-0 ${
@@ -614,7 +701,7 @@ export default function HabitIntensityModal({
                   )}
                 </div>
               </div>
-              {!habit && !isEditMode && !resumeActiveSession && (
+              {!isEditMode && (
                 <button
                   type="button"
                   onClick={() =>
@@ -630,7 +717,8 @@ export default function HabitIntensityModal({
                   <span>{logMode === "weight" ? "Training" : "Gewicht"}</span>
                 </button>
               )}
-            </ModalHeader>
+              </ModalHeader>
+            </div>
 
             {logMode === "weight" ? (
               <>
@@ -737,17 +825,6 @@ export default function HabitIntensityModal({
             ) : (
               <>
             <ModalBody className="space-y-4 px-4 pt-1">
-              {isPlannedTestToday && !isEditMode && (
-                <div className="rounded-xl p-3 bg-amber-500/15 border border-amber-500/35 flex items-start gap-2.5 text-xs text-amber-700 dark:text-amber-300">
-                  <Trophy size={16} className="text-amber-500 shrink-0 mt-0.5" />
-                  <div>
-                    <div className="font-bold">Testwoche aktiv!</div>
-                    <div className="opacity-90">
-                      Bitte Gewichte, Wiederholungen & Zeiten für diesen Split-Tag sauber eintragen – werden beim Beenden automatisch ausgewertet.
-                    </div>
-                  </div>
-                </div>
-              )}
               {/* Disziplin-Wahl */}
               {!habit && (
                 <div className="grid grid-cols-5 gap-1">
@@ -1182,7 +1259,7 @@ export default function HabitIntensityModal({
                             <button
                               type="button"
                               className="px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-100 dark:bg-neutral-800 text-slate-600 dark:text-neutral-300 active:scale-95 transition-transform"
-                              onClick={() => toast.dismiss(t.id)}
+                              onClick={() => toast.remove(t.id)}
                             >
                               Nein
                             </button>
@@ -1236,5 +1313,16 @@ export default function HabitIntensityModal({
         )}
       </ModalContent>
     </Modal>
+
+    <LongTimerModal
+      isOpen={showLongTimerPrompt}
+      elapsedSec={liveElapsedSec}
+      onCancel={() => setShowLongTimerPrompt(false)}
+      onConfirm={(manualMin) => {
+        setShowLongTimerPrompt(false);
+        handleSave(manualMin === null ? 0 : manualMin);
+      }}
+    />
+    </>
   );
 }

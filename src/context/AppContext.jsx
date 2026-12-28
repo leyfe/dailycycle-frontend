@@ -26,11 +26,19 @@ export function AppProvider({ children }) {
     lsGet("dailycycle.gymConfig", { split: "ppl", daysPerWeek: 4 })
   );
   const setGymConfig = (next) => {
-    setGymConfigState((prev) => {
-      const updated = typeof next === "function" ? next(prev) : { ...prev, ...next };
-      lsSet("dailycycle.gymConfig", updated);
-      return updated;
-    });
+    const updated =
+      typeof next === "function" ? next(gymConfig) : { ...gymConfig, ...next };
+    setGymConfigState(updated);
+    lsSet("dailycycle.gymConfig", updated);
+
+    const todayISO = toISO(new Date());
+    if ((splitSchedule || []).some((s) => s.startDate <= todayISO)) {
+      addSplitChange({
+        startDate: todayISO,
+        split: updated.split,
+        daysPerWeek: updated.daysPerWeek,
+      });
+    }
   };
 
   // Scheduled split changes: [{ id, startDate: 'YYYY-MM-DD', split: 'ppl', daysPerWeek: 4 }]
@@ -507,7 +515,9 @@ export function AppProvider({ children }) {
           body: JSON.stringify(body),
         }
       );
+      let savedGroup;
       if (isUpdate) {
+        savedGroup = { ...body, id: payload.id };
         setGroups((gs) => {
           const next = gs.map((g) => (g.id === payload.id ? { ...g, ...body } : g));
           lsSet("dailycycle.groups", next);
@@ -515,13 +525,15 @@ export function AppProvider({ children }) {
         });
       } else {
         const id = res?.id || (Math.random() * 1e9) | 0;
+        savedGroup = { ...body, id };
         setGroups((gs) => {
-          const next = [...gs, { ...body, id }];
+          const next = [...gs, savedGroup];
           lsSet("dailycycle.groups", next);
           return next;
         });
       }
       toast.success(`Gruppe "${cleanName}" ${isUpdate ? "aktualisiert" : "angelegt"}`);
+      return savedGroup;
     } catch (err) {
       console.error("saveGroup failed:", err);
       toast.error("Fehler beim Speichern der Gruppe");

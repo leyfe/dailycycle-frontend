@@ -7,6 +7,9 @@ import { AppContext } from "../../context/AppContext";
 import { toISO } from "../index";
 import { getDisciplineMeta } from "@/utils/trainingConfig";
 import HabitIntensityModal from "../habits/HabitIntensityModal";
+import LongTimerModal from "./LongTimerModal";
+
+const LONG_TIMER_SEC = 90 * 60; // 1,5 Stunden
 
 export default function ActiveSessionBar() {
   const {
@@ -20,6 +23,7 @@ export default function ActiveSessionBar() {
   const [open, setOpen] = useState(false);
   const [elapsedSec, setElapsedSec] = useState(0);
   const [stopping, setStopping] = useState(false);
+  const [showLongTimer, setShowLongTimer] = useState(false);
 
   useEffect(() => {
     if (!activeSession?.startedAt) return;
@@ -50,8 +54,7 @@ export default function ActiveSessionBar() {
       ? `Gym · ${activeSession.focus}`
       : meta.label);
 
-  const handleStop = async (e) => {
-    e.stopPropagation();
+  const performStop = async (manualMinutes = null) => {
     if (stopping) return;
     setStopping(true);
     try {
@@ -59,7 +62,11 @@ export default function ActiveSessionBar() {
       const exercises = Array.isArray(activeSession.exercises)
         ? activeSession.exercises
         : [];
-      const saved = await finishActiveSession();
+      const override =
+        manualMinutes != null && manualMinutes > 0
+          ? { ...activeSession, duration: Number(manualMinutes) }
+          : null;
+      const saved = await finishActiveSession(override);
       if (isDateInTestWeek(iso)) {
         const testResults = exercises.map((ex) => {
           const setList = Array.isArray(ex.setList) ? ex.setList : [];
@@ -102,6 +109,16 @@ export default function ActiveSessionBar() {
     } finally {
       setStopping(false);
     }
+  };
+
+  const handleStop = (e) => {
+    e.stopPropagation();
+    if (stopping) return;
+    if (elapsedSec >= LONG_TIMER_SEC) {
+      setShowLongTimer(true);
+      return;
+    }
+    performStop(null);
   };
 
   return (
@@ -151,6 +168,16 @@ export default function ActiveSessionBar() {
         habit={null}
         resumeActiveSession
         onClose={() => setOpen(false)}
+      />
+
+      <LongTimerModal
+        isOpen={showLongTimer}
+        elapsedSec={elapsedSec}
+        onCancel={() => setShowLongTimer(false)}
+        onConfirm={(manualMin) => {
+          setShowLongTimer(false);
+          performStop(manualMin);
+        }}
       />
     </>
   );

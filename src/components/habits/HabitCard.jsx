@@ -11,7 +11,6 @@ import {
 import {
   Check,
   Edit3,
-  RotateCcw,
   Trash2,
   MoreVertical,
   Plus,
@@ -108,6 +107,7 @@ useEffect(() => {
   const [confetti, setConfetti] = useState(false);
   const [shake, setShake] = useState(false);
   const [showIntensity, setShowIntensity] = useState(false);
+  const [modalEditSession, setModalEditSession] = useState(null);
   const { setHoveredHabitId } = useContext(AppContext);
   const prevDoneRef = useRef(done);
 
@@ -152,13 +152,14 @@ useEffect(() => {
     };
 
 const handleIncrement = () => {
-  // Open the workout log modal first; actual increment happens on Save (alsoIncrement)
+  // Open the workout log modal for a new session; actual increment happens on Save (alsoIncrement)
+  setModalEditSession(null);
   setShowIntensity(true);
 };
 
 const cardColor = done
-  ? `bg-slate-100/70 dark:bg-neutral-900/60 border-emerald-500/30 text-slate-500 dark:text-neutral-400 shadow-sm`
-  : `bg-white/90 dark:bg-neutral-900/90 border-slate-200/80 dark:border-neutral-800 shadow-lg shadow-slate-200/60 dark:shadow-black/30 hover:border-slate-300 dark:hover:border-neutral-700`;
+  ? `backdrop-blur-xl bg-white/50 dark:bg-neutral-900/45 border-emerald-500/30 text-slate-500 dark:text-neutral-400 shadow-sm`
+  : `backdrop-blur-xl bg-white/65 dark:bg-neutral-900/55 border-white/60 dark:border-white/10 shadow-lg shadow-slate-900/5 dark:shadow-black/25 hover:border-white/80 dark:hover:border-white/20`;
 
   /* -------------------------------- Render -------------------------------- */
 
@@ -197,7 +198,10 @@ const cardColor = done
       <div className="flex flex-1 items-center justify-between gap-2 relative z-10 min-w-0">
         <div
           onClick={() => {
-            if (todaySession && !isPreview) setShowIntensity(true);
+            if (todaySession && !isPreview) {
+              setModalEditSession(todaySession);
+              setShowIntensity(true);
+            }
           }}
           className={`flex flex-1 items-center gap-3 pl-1 min-w-0 ${
             todaySession && !isPreview ? "cursor-pointer" : ""
@@ -261,8 +265,6 @@ const cardColor = done
             aria-label="Habit actions"
             onAction={(key) => {
               if (key === "edit" && onEditRequest) onEditRequest(habit);
-              if (key === "reset" && onResetTodayRequest)
-                onResetTodayRequest(habit);
               if (key === "delete") {
                 toast.custom(
                   (t) => (
@@ -274,7 +276,7 @@ const cardColor = done
                         <button
                           type="button"
                           className="px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-100 dark:bg-neutral-800 text-slate-600 dark:text-neutral-300 active:scale-95 transition-transform"
-                          onClick={() => toast.dismiss(t.id)}
+                          onClick={() => toast.remove(t.id)}
                         >
                           Abbrechen
                         </button>
@@ -282,7 +284,7 @@ const cardColor = done
                           type="button"
                           className="px-3 py-1.5 rounded-xl text-xs font-semibold bg-rose-500 text-white shadow-sm shadow-rose-500/25 active:scale-95 transition-transform"
                           onClick={() => {
-                            toast.dismiss(t.id);
+                            toast.remove(t.id);
                             onDeleteRequest(habit);
                           }}
                         >
@@ -303,17 +305,12 @@ const cardColor = done
             <DropdownItem
               key="intensity"
               startContent={<Activity size={16} />}
-              onPress={() => setShowIntensity(true)}
+              onPress={() => {
+                setModalEditSession(null);
+                setShowIntensity(true);
+              }}
             >
               Training loggen / Details
-            </DropdownItem>
-
-            <DropdownItem
-              key="reset"
-              color="default"
-              startContent={<RotateCcw size={14} />}
-            >
-              Zurücksetzen (heute)
             </DropdownItem>
             <DropdownItem
               key="delete"
@@ -328,64 +325,74 @@ const cardColor = done
       </div>
 
       {/* Button + Konfetti + Progress-Ring */}
-      <div className="flex items-center justify-between relative z-10">
-        <div className="relative flex items-center justify-center scale-[0.8]">
+      <div className="flex items-center justify-between relative z-10 shrink-0">
+        <div className="relative flex items-center justify-center w-12 h-12">
           {/* Konfetti hinter dem Button */}
-          <div className="absolute inset-0 z-0">
+          <div className="absolute inset-0 z-0 pointer-events-none">
             <ButtonConfetti trigger={confetti} />
           </div>
 
-          {/* Fortschrittsring */}
-          <svg
-            className="absolute -rotate-90"
-            width="64"
-            height="64"
-            viewBox="0 0 64 64"
-          >
-            {done ? (
+          {/* Fortschrittsring (nur wenn noch nicht erledigt) */}
+          {!done && (
+            <svg
+              className="absolute inset-0 -rotate-90 pointer-events-none"
+              width="48"
+              height="48"
+              viewBox="0 0 48 48"
+            >
               <circle
-                cx="32"
-                cy="32"
-                r="28"
-                strokeWidth="0"
-                className={`transition-all duration-500 ease-out fill-${groupColor}-500/40`}
+                cx="24"
+                cy="24"
+                r="20"
+                fill="none"
+                strokeWidth="4"
+                className="stroke-slate-200 dark:stroke-neutral-700"
               />
-            ) : (
-              <>
-                <circle
-                  cx="32"
-                  cy="32"
-                  r="28"
-                  strokeWidth="8"
-                  className="fill-slate-100 dark:fill-neutral-800 transition-all duration-500 ease-out stroke-slate-200 dark:stroke-neutral-700"
-                />
-                <circle
-                  cx="32"
-                  cy="32"
-                  r="28"
-                  strokeWidth="8"
-                  strokeDasharray={2 * Math.PI * 28}
-                  strokeDashoffset={2 * Math.PI * 28 * (1 - weekProgress)}
-                  strokeLinecap="round"
-                  className={`fill-slate-100 dark:fill-neutral-700 transition-all duration-500 ease-out stroke-${groupColor}-500`}
-                />
-              </>
-            )}
-          </svg>
+              <circle
+                cx="24"
+                cy="24"
+                r="20"
+                fill="none"
+                strokeWidth="4"
+                strokeDasharray={2 * Math.PI * 20}
+                strokeDashoffset={2 * Math.PI * 20 * (1 - Math.min(1, weekProgress))}
+                strokeLinecap="round"
+                style={
+                  groupColor?.startsWith("#") ? { stroke: groupColor } : undefined
+                }
+                className={`transition-all duration-500 ease-out ${
+                  groupColor?.startsWith("#")
+                    ? ""
+                    : groupColor === "violet"
+                    ? "stroke-violet-500"
+                    : groupColor === "sky"
+                    ? "stroke-sky-500"
+                    : groupColor === "emerald"
+                    ? "stroke-emerald-500"
+                    : groupColor === "amber"
+                    ? "stroke-amber-500"
+                    : groupColor === "rose"
+                    ? "stroke-rose-500"
+                    : "stroke-indigo-500"
+                }`}
+              />
+            </svg>
+          )}
 
-          {/* Hauptbutton */}
+          {/* Hauptbutton (startet auch bei done eine neue Einheit, z. B. 2x Laufen) */}
           <Button
             isIconOnly
             size="md"
-            className={`border-0 rounded-full h-12 w-12 relative z-10 transition-all duration-300 ${
-              done ? "bg-slate-500/0" : "bg-slate-100 dark:bg-neutral-800"
+            aria-label={done ? "Weitere Einheit starten" : "Einheit starten"}
+            className={`border-0 rounded-full relative z-10 transition-all duration-300 ${
+              done
+                ? "h-10 w-10 bg-gradient-to-br from-emerald-500 to-teal-500 text-white shadow-md shadow-emerald-500/25"
+                : "h-9 w-9 bg-slate-100 dark:bg-neutral-800 text-slate-600 dark:text-neutral-300"
             }`}
             onPress={
               !isPreview
                 ? () => {
-                    if (todaySession) {
-                      setShowIntensity(true);
-                    } else if (onQuickAction) {
+                    if (onQuickAction) {
                       onQuickAction();
                     } else {
                       handleIncrement();
@@ -396,23 +403,25 @@ const cardColor = done
             isDisabled={isPreview}
           >
             {done ? (
-              <Check className="text-white animate-pop" size={32} />
+              <Check className="animate-pop" size={20} strokeWidth={2.5} />
             ) : isBadHabit ? (
-              <X className="text-slate-500 dark:text-neutral-500" size={32} />
+              <X size={20} strokeWidth={2.25} />
             ) : (
-              <Plus className="text-slate-500 dark:text-neutral-500" size={32} />
+              <Plus size={20} strokeWidth={2.25} />
             )}
           </Button>
-
         </div>
       </div>
       <HabitIntensityModal
         isOpen={showIntensity}
         habit={habit}
         date={activeDate}
-        editSession={todaySession || null}
+        editSession={modalEditSession}
         alsoIncrement
-        onClose={() => setShowIntensity(false)}
+        onClose={() => {
+          setShowIntensity(false);
+          setModalEditSession(null);
+        }}
       />
     </Card>
   );
