@@ -148,10 +148,10 @@ export default function DayTimeline({
             completions?.[hoveredHabitId]?.[iso] > 0;
 
           const base =
-            "px-2 py-2 rounded-2xl text-sm text-center select-none transition-all flex flex-col items-center";
+            "px-2.5 py-2 rounded-2xl text-xs text-center select-none transition-all flex flex-col items-center shrink-0";
           const look = isActive
-            ? "min-w-[64px] bg-slate-400/30 text-slate-500 dark:bg-neutral-700/70 dark:text-neutral-300"
-            : "text-slate-500 dark:text-neutral-400 hover:bg-slate-200 dark:hover:bg-neutral-700/50";
+            ? "min-w-[62px] bg-emerald-500/15 text-emerald-600 dark:bg-emerald-500/20 dark:text-emerald-300 ring-1 ring-emerald-500/30"
+            : "text-slate-500 dark:text-neutral-400 hover:bg-slate-200/70 dark:hover:bg-neutral-800/70";
 
           const dis =
             isFuture && disableFuture ? "opacity-40 pointer-events-none" : "";
@@ -175,12 +175,12 @@ export default function DayTimeline({
                   maxValue={100}
                   strokeWidth={10}
                   styles={buildStyles({
-                    pathColor: "currentColor",
-                    trailColor: "rgba(0,0,0,0.05)",
+                    pathColor: isActive ? "#10b981" : "currentColor",
+                    trailColor: "rgba(128,128,128,0.15)",
                     strokeLinecap: "round",
                   })}
                 />
-                <div className="absolute inset-0 flex items-center justify-center text-[10px] font-semibold">
+                <div className="absolute inset-0 flex items-center justify-center text-[10px] font-bold">
                   {d.getDate()}
                 </div>
               </div>

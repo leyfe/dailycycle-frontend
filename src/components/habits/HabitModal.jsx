@@ -18,6 +18,7 @@ import {
 import { AppContext } from "../../context/AppContext";
 import HabitCard from "./HabitCard";
 import * as Icons from "lucide-react";
+import { DISCIPLINE_LIST, getDisciplineMeta, inferDiscipline } from "@/utils/trainingConfig";
 
 export default function HabitModal({
   isOpen,
@@ -32,22 +33,44 @@ export default function HabitModal({
     id: null,
     name: "",
     description: "",
-    frequency: "täglich",
+    discipline: "gym",
+    frequency: "pro_woche",
     times_per_day: 1,
-    times_per_week: 1,
+    times_per_week: 3,
     times_per_month: 1,
     times_per_year: 1,
     group_id: null,
     linked_ids: [],
-    icon: "HeartPulse",
+    icon: "Dumbbell",
     type: "good",
     start_date: "",
     end_date: "",
   });
 
   useEffect(() => {
-    if (initialHabit) setForm((f) => ({ ...f, ...initialHabit }));
-  }, [initialHabit]);
+    if (initialHabit) {
+      const disc = inferDiscipline(initialHabit);
+      setForm((f) => ({ ...f, ...initialHabit, discipline: disc, type: "good" }));
+    } else {
+      setForm({
+        id: null,
+        name: "",
+        description: "",
+        discipline: "gym",
+        frequency: "pro_woche",
+        times_per_day: 1,
+        times_per_week: 3,
+        times_per_month: 1,
+        times_per_year: 1,
+        group_id: null,
+        linked_ids: [],
+        icon: "Dumbbell",
+        type: "good",
+        start_date: "",
+        end_date: "",
+      });
+    }
+  }, [initialHabit, isOpen]);
 
   const handleChange = (key, value) => setForm((f) => ({ ...f, [key]: value }));
 
@@ -66,19 +89,15 @@ export default function HabitModal({
     onOpenChange(false);
   };
 
-  const ALL_ICONS = { ...Icons };
-  const ICON_OPTIONS = [
-    { key: "Dumbbell", label: "Workout" },
-    { key: "BookOpen", label: "Lesen" },
-    { key: "Bike", label: "Radfahren" },
-    { key: "Brain", label: "Meditation" },
-    { key: "Droplets", label: "Trinken" },
-    { key: "HeartPulse", label: "Gesundheit" },
-    { key: "Apple", label: "Ernährung" },
-    { key: "Moon", label: "Schlaf" },
-  ];
-
-  const IconComp = ALL_ICONS[form.icon] || Icons.HelpCircle;
+  const handleSelectDiscipline = (key) => {
+    const meta = getDisciplineMeta(key);
+    setForm((f) => ({
+      ...f,
+      discipline: key,
+      icon: meta.icon,
+      type: "good",
+    }));
+  };
 
   const selectableHabits = habits
   .filter((h) => h.id !== form.id) // nicht sich selbst
@@ -91,32 +110,40 @@ export default function HabitModal({
         {(onClose) => (
           <>
             <ModalBody className="rounded-2xl bg-slate-50 dark:bg-neutral-900 text-slate-600 dark:text-neutral-200 space-y-6">
-              <div className="flex flex-col">
-                <span className="text-xl font-semibold mt-6 mb-2">{form.id ? "Gewohnheit bearbeiten" : "Neue Gewohnheit"}</span>
-                <Tabs
-                  color={form.type === "good" ? "success" : "danger"}
-                  selectedKey={form.type}
-                  onSelectionChange={(key) => handleChange("type", key)}
-                  variant="underlined"
-                  classNames={{
-                    tabList: "w-full overflow-visible border-b border-slate-200 p-0",
-                    tab: "h-10 z-40 data-[selected=true]:opacity-100 py-8 px-0 mb-[-1px]",
-                    tabContent: [
-                      "text-slate-600 text-xs",
-                      "group-data-[hover=true]:!text-slate-200",
-                      "group-data-[selected=true]:!text-slate-600",
-                      "transition-colors font-medium"
-                    ].join(" "),
-                    cursor: `bg-slate-400 h-1 rounded`,
-                    panel: "text-neutral-900 border border-neutral-200",
-                  }}
-                >
-                  <Tab key="good" title="Gute Gewohnheit" />
-                  <Tab key="bad" title="Schlechte Gewohnheit" />
-                </Tabs>
+              <div className="flex flex-col pt-4">
+                <span className="text-xl font-bold text-slate-900 dark:text-white">
+                  {form.id ? "Training bearbeiten" : "Neues Training anlegen"}
+                </span>
+                <span className="text-xs text-slate-500 dark:text-neutral-400 mt-0.5">
+                  Wähle eine Disziplin und dein Wochenziel
+                </span>
               </div>
+
+              {/* 5 Trainings-Disziplinen */}
+              <div className="grid grid-cols-5 gap-1.5">
+                {DISCIPLINE_LIST.map((d) => {
+                  const DIcon = Icons[d.icon] || Icons.Dumbbell;
+                  const active = (form.discipline || "gym") === d.key;
+                  return (
+                    <button
+                      key={d.key}
+                      type="button"
+                      onClick={() => handleSelectDiscipline(d.key)}
+                      className={`flex flex-col items-center gap-1.5 py-3 px-2 rounded-2xl border text-xs font-semibold transition-all ${
+                        active
+                          ? `${d.badgeClass} shadow-sm scale-[1.02]`
+                          : "border-slate-200 dark:border-neutral-800 text-slate-500 dark:text-neutral-400 hover:bg-slate-100 dark:hover:bg-neutral-800"
+                      }`}
+                    >
+                      <DIcon size={20} />
+                      <span>{d.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+
               {/* 🪪 Vorschau HabitCard */}
-              <div className="mt-2">
+              <div className="mt-1">
                 <HabitCard
                   habit={form}
                   activeDate={form.start_date ? new Date(form.start_date) : new Date()}
@@ -126,65 +153,22 @@ export default function HabitModal({
                 />
               </div>
 
-              {/* 🎨 Erscheinungsbild */}
+              {/* 🎨 Details */}
               <div className="space-y-3">
-                <h4 className="font-semibold text-sm text-slate-600 dark:text-neutral-200">
-                  Erscheinungsbild
-                </h4>
-
                 <Input
-                  label="Titel"
+                  label="Trainingsname"
                   value={form.name}
                   onValueChange={(v) => handleChange("name", v)}
-                  placeholder="z. B. Lesen, Joggen, Meditation …"
-                  className="mt-2"
-                  variant="default"
-                  classNames={{
-                    base: "data-[filled=true]:bg-neutral-600 data-[focus=true]:bg-neutral-600 bg-neutral-100 rounded-2xl",
-                    inputWrapper: "border-1 border-neutral-600 bg-neutral-800 group-data-[focus=true]:bg-neutral-900 hover:!bg-neutral-900",
-                    input: "text-neutral-300 placeholder:text-neutral-300",
-                  }}
-
+                  placeholder="z. B. Oberkörper, 5 km Lauf, Kraulen, Mobility …"
+                  variant="bordered"
                 />
-                <Select
-                  label="Symbol"
-                  selectedKeys={[form.icon]}
-                  onSelectionChange={(v) =>
-                    handleChange("icon", Array.from(v)[0])
-                  }
-                  classNames={{
-                    base: "data-[filled=true]:bg-neutral-800 data-[focus=true]:bg-neutral-800 bg-neutral-100 rounded-2xl",
-                    trigger: "border-1 border-neutral-600 bg-neutral-800 group-data-[focus=true]:bg-neutral-900 hover:!bg-neutral-900",
-                    value: "text-neutral-300",
-                    label: "text-neutral-500",
-                    listboxWrapper: "bg-neutral-800",
-                    popoverContent: "bg-neutral-800",
-                  }}
-                >
-                  {ICON_OPTIONS.map((opt) => {
-                    const Ico = ALL_ICONS[opt.key];
-                    return (
-                      <SelectItem
-                        key={opt.key}
-                        startContent={<Ico size={18} />}
-                      >
-                        {opt.label}
-                      </SelectItem>
-                    );
-                  })}
-                </Select>
 
                 <Input
-                  label="Beschreibung"
-                  placeholder="Kurzbeschreibung (optional)"
+                  label="Beschreibung / Fokus (optional)"
+                  placeholder="z. B. Push/Pull/Legs oder Zone 2"
                   value={form.description}
                   onValueChange={(v) => handleChange("description", v)}
-                  classNames={{
-                    base: "data-[filled=true]:bg-neutral-800 data-[focus=true]:bg-neutral-800 bg-neutral-100 rounded-2xl",
-                    inputWrapper: "border-1 border-neutral-600 bg-neutral-800 group-data-[focus=true]:bg-neutral-900 hover:!bg-neutral-900",
-                    input: "text-neutral-300 placeholder:text-neutral-300",
-                    label: "text-neutral-500",
-                  }}
+                  variant="bordered"
                 />
               </div>
 

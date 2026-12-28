@@ -1,8 +1,9 @@
 // src/context/AppContext.jsx
-import { createContext, useState, useEffect, useContext } from "react";
+import { createContext, useState, useEffect, useContext, useMemo } from "react";
 import { toast } from "react-hot-toast";
-import { api, lsGet, lsSet, toISO, API_URL } from "../components";
+import { api, lsGet, lsSet, toISO, addDays } from "../components";
 import { AuthContext } from "./AuthContext";
+import { GYM_SPLITS } from "@/utils/gymSplits";
 
 export const AppContext = createContext();
 
@@ -19,12 +20,298 @@ export function AppProvider({ children }) {
 
   const [groups, setGroups] = useState(lsGet("dailycycle.groups", []));
   const [habits, setHabits] = useState(lsGet("dailycycle.habits", []));
-  const [todos, setTodos] = useState(lsGet("dailycycle.todos", []));
   const [completions, setCompletions] = useState(lsGet("dailycycle.completions", {}));
-  const [theme, setTheme] = useState(() => {return localStorage.getItem("theme") || "light";});
+  const [sessions, setSessions] = useState(lsGet("dailycycle.sessions", []));
+  const [gymConfig, setGymConfigState] = useState(() =>
+    lsGet("dailycycle.gymConfig", { split: "ppl", daysPerWeek: 4 })
+  );
+  const setGymConfig = (next) => {
+    setGymConfigState((prev) => {
+      const updated = typeof next === "function" ? next(prev) : { ...prev, ...next };
+      lsSet("dailycycle.gymConfig", updated);
+      return updated;
+    });
+  };
+
+  // Scheduled split changes: [{ id, startDate: 'YYYY-MM-DD', split: 'ppl', daysPerWeek: 4 }]
+  const [splitSchedule, setSplitSchedule] = useState(() =>
+    lsGet("dailycycle.splitSchedule", [])
+  );
+  const addSplitChange = async (entry) => {
+    const tempId = entry.id || `split_${Date.now()}`;
+    const item = {
+      id: tempId,
+      startDate: entry.startDate,
+      split: entry.split,
+      daysPerWeek: Number(entry.daysPerWeek || 4),
+    };
+    setSplitSchedule((prev) => {
+      const filtered = prev.filter((x) => x.startDate !== item.startDate);
+      const updated = [...filtered, item].sort((a, b) =>
+        a.startDate.localeCompare(b.startDate)
+      );
+      lsSet("dailycycle.splitSchedule", updated);
+      return updated;
+    });
+    try {
+      const res = await apiAuth("?type=split_schedule", {
+        method: "POST",
+        body: JSON.stringify(item),
+      });
+      if (res?.id) {
+        setSplitSchedule((prev) => {
+          const updated = prev.map((x) => (x.id === tempId ? { ...x, id: res.id } : x));
+          lsSet("dailycycle.splitSchedule", updated);
+          return updated;
+        });
+      }
+    } catch {}
+  };
+  const deleteSplitChange = async (id) => {
+    setSplitSchedule((prev) => {
+      const updated = prev.filter((x) => x.id !== id);
+      lsSet("dailycycle.splitSchedule", updated);
+      return updated;
+    });
+    try {
+      if (typeof id === "number" || /^\d+$/.test(String(id))) {
+        await apiAuth(`?type=split_schedule&id=${id}`, { method: "DELETE" });
+      }
+    } catch {}
+  };
+
+  const getSplitForDate = (isoDate) => {
+    const target = isoDate || toISO(new Date());
+    const matches = (splitSchedule || [])
+      .filter((s) => s.startDate <= target)
+      .sort((a, b) => a.startDate.localeCompare(b.startDate));
+    if (matches.length > 0) {
+      const latest = matches[matches.length - 1];
+      return { split: latest.split, daysPerWeek: latest.daysPerWeek };
+    }
+    return gymConfig;
+  };
+
+  // Helper: Monday ISO ("YYYY-MM-DD") for any ISO date string
+  const getWeekMondayISO = (isoDate) => {
+    if (!isoDate) return "";
+    const [y, m, d] = isoDate.split("-").map(Number);
+    const dt = new Date(y, m - 1, d);
+    const diff = (dt.getDay() + 6) % 7;
+    dt.setDate(dt.getDate() - diff);
+    return toISO(dt);
+  };
+
+  // Planned Testwoche Monday ISOs: ["YYYY-MM-DD", ...]
+  const [plannedTestWeeks, setPlannedTestWeeks] = useState(() =>
+    lsGet("dailycycle.plannedTestWeeks", [])
+  );
+  const isDateInTestWeek = (isoDate) =>
+    plannedTestWeeks.includes(getWeekMondayISO(isoDate));
+
+  const togglePlannedTestWeek = async (isoDate) => {
+    const mondayISO = getWeekMondayISO(isoDate);
+    if (!mondayISO) return;
+    const existed = plannedTestWeeks.includes(mondayISO);
+    setPlannedTestWeeks((prev) => {
+      const exists = prev.includes(mondayISO);
+      const next = exists
+        ? prev.filter((d) => d !== mondayISO)
+        : [...prev, mondayISO].sort();
+      lsSet("dailycycle.plannedTestWeeks", next);
+      return next;
+    });
+    try {
+      if (existed) {
+        await apiAuth(`?type=planned_test_weeks&monday_date=${encodeURIComponent(mondayISO)}`, {
+          method: "DELETE",
+        });
+      } else {
+        await apiAuth("?type=planned_test_weeks", {
+          method: "POST",
+          body: JSON.stringify({ monday_date: mondayISO }),
+        });
+      }
+    } catch {}
+  };
+  // Monthly benchmark Testtage: [{ id, date, notes, results: [{ name, weight, reps }] }]
+  const [testDays, setTestDays] = useState(() =>
+    lsGet("dailycycle.testDays", [])
+  );
+
+  // Body weight entries: [{ date: "YYYY-MM-DD", weight: number }, ...]
+  const [bodyWeights, setBodyWeights] = useState(() =>
+    lsGet("dailycycle.bodyWeights", [])
+  );
+
+  const logBodyWeight = async (weight, dateISO = toISO(new Date())) => {
+    const val = Number(String(weight).replace(",", "."));
+    if (!val || Number.isNaN(val) || val <= 0) return;
+    const rounded = Number(val.toFixed(1));
+    setBodyWeights((prev) => {
+      const filtered = prev.filter((b) => b.date !== dateISO);
+      const next = [...filtered, { date: dateISO, weight: rounded }].sort(
+        (a, b) => (a.date > b.date ? 1 : a.date < b.date ? -1 : 0)
+      );
+      lsSet("dailycycle.bodyWeights", next);
+      return next;
+    });
+    try {
+      await apiAuth("?type=body_weights", {
+        method: "POST",
+        body: JSON.stringify({ date: dateISO, weight: rounded }),
+      });
+    } catch {}
+  };
+
+  const deleteBodyWeight = async (dateISO) => {
+    setBodyWeights((prev) => {
+      const next = prev.filter((b) => b.date !== dateISO);
+      lsSet("dailycycle.bodyWeights", next);
+      return next;
+    });
+    try {
+      await apiAuth(`?type=body_weights&date=${encodeURIComponent(dateISO)}`, {
+        method: "DELETE",
+      });
+    } catch {}
+  };
+
+  // Detect new Personal Records compared to earlier sessions
+  const detectSessionPRs = (newSession, existingList = sessions) => {
+    if (!newSession) return [];
+    const others = (existingList || []).filter(
+      (s) => String(s.id) !== String(newSession.id)
+    );
+    const prs = [];
+
+    for (const ex of newSession.exercises || []) {
+      if (!ex?.name) continue;
+      const exKey = ex.name.trim().toLowerCase();
+      const list = Array.isArray(ex.setList) && ex.setList.length > 0 ? ex.setList : null;
+      const curMaxW = list
+        ? Math.max(0, ...list.map((st) => Number(st.weight || 0)))
+        : Number(ex.weight || 0);
+      const curMaxReps = list
+        ? Math.max(0, ...list.map((st) => Number(st.reps || 0)))
+        : Number(ex.reps || 0);
+
+      let prevMaxW = 0;
+      let prevMaxReps = 0;
+      for (const s of others) {
+        for (const pe of s.exercises || []) {
+          if (!pe?.name || pe.name.trim().toLowerCase() !== exKey) continue;
+          const pList =
+            Array.isArray(pe.setList) && pe.setList.length > 0 ? pe.setList : null;
+          const pw = pList
+            ? Math.max(0, ...pList.map((st) => Number(st.weight || 0)))
+            : Number(pe.weight || 0);
+          const pr = pList
+            ? Math.max(0, ...pList.map((st) => Number(st.reps || 0)))
+            : Number(pe.reps || 0);
+          if (pw > prevMaxW) prevMaxW = pw;
+          if (pr > prevMaxReps) prevMaxReps = pr;
+        }
+      }
+
+      if (curMaxW > 0 && prevMaxW > 0 && curMaxW > prevMaxW) {
+        prs.push(`${ex.name} ${curMaxW} kg`);
+      } else if (curMaxW === 0 && curMaxReps > 0 && prevMaxReps > 0 && curMaxReps > prevMaxReps) {
+        prs.push(`${ex.name} ${curMaxReps} Wdh`);
+      }
+    }
+
+    if (newSession.discipline === "running" && Number(newSession.distance) > 0) {
+      const prevBestKm = Math.max(
+        0,
+        ...others
+          .filter((s) => s.discipline === "running")
+          .map((s) => Number(s.distance || 0))
+      );
+      if (prevBestKm > 0 && Number(newSession.distance) > prevBestKm) {
+        prs.push(`Laufen ${Number(newSession.distance)} km`);
+      }
+    }
+
+    return prs;
+  };
+
+  // Live active workout session (persisted across phone sleep / reloads)
+  const [activeSession, setActiveSession] = useState(() =>
+    lsGet("dailycycle.activeSession", null)
+  );
+
+  const startOrUpdateActiveSession = (updater) => {
+    setActiveSession((prev) => {
+      const next =
+        typeof updater === "function"
+          ? updater(prev)
+          : {
+              id: prev?.id || `live_${Date.now()}`,
+              startedAt: prev?.startedAt || Date.now(),
+              date: prev?.date || toISO(new Date()),
+              discipline: "gym",
+              intensity: 7,
+              exercises: [],
+              notes: "",
+              ...(prev || {}),
+              ...updater,
+            };
+      if (next) lsSet("dailycycle.activeSession", next);
+      else localStorage.removeItem("dailycycle.activeSession");
+      return next;
+    });
+  };
+
+  const discardActiveSession = () => {
+    setActiveSession(null);
+    localStorage.removeItem("dailycycle.activeSession");
+  };
+  const logTestDay = async (payload) => {
+    const tempId = payload.id || `test_${Date.now()}`;
+    const item = {
+      id: tempId,
+      date: payload.date || toISO(new Date()),
+      splitDay: payload.splitDay || "",
+      notes: payload.notes || "",
+      results: Array.isArray(payload.results) ? payload.results : [],
+    };
+    setTestDays((prev) => {
+      const updated = [item, ...prev].sort((a, b) => (a.date < b.date ? 1 : -1));
+      lsSet("dailycycle.testDays", updated);
+      return updated;
+    });
+    try {
+      const res = await apiAuth("?type=test_days", {
+        method: "POST",
+        body: JSON.stringify(item),
+      });
+      if (res?.id) {
+        setTestDays((prev) => {
+          const updated = prev.map((x) => (x.id === tempId ? { ...x, id: res.id } : x));
+          lsSet("dailycycle.testDays", updated);
+          return updated;
+        });
+      }
+    } catch {}
+    return item;
+  };
+  const deleteTestDay = async (id) => {
+    setTestDays((prev) => {
+      const updated = prev.filter((x) => x.id !== id);
+      lsSet("dailycycle.testDays", updated);
+      return updated;
+    });
+    try {
+      if (typeof id === "number" || /^\d+$/.test(String(id))) {
+        await apiAuth(`?type=test_days&id=${id}`, { method: "DELETE" });
+      }
+    } catch {}
+  };
+  const [theme, setTheme] = useState(() => localStorage.getItem("theme") || "dark");
   const [hoveredHabitId, setHoveredHabitId] = useState(null);
   const [accentColor, setAccentColor] = useState(
-    localStorage.getItem("dailycycle.accentColor") || "sky"
+    localStorage.getItem("dailycycle.accentColor") || "emerald"
   );
 
   useEffect(() => {
@@ -43,9 +330,8 @@ export function AppProvider({ children }) {
 
   const loadAll = async () => {
     try {
-      const [h, t, g] = await Promise.all([
+      const [h, g] = await Promise.all([
         apiAuth("?type=habits"),
-        apiAuth("?type=todos"),
         apiAuth("?type=groups"),
       ]);
 
@@ -59,8 +345,7 @@ export function AppProvider({ children }) {
       });
 
       setGroups(allGroups);
-      setHabits(Array.isArray(h) ? h : lsGet("dailycycle.habits", []));
-      setTodos(Array.isArray(t) ? t : lsGet("dailycycle.todos", []));
+      setHabits(Array.isArray(h) ? fixedHabits : lsGet("dailycycle.habits", []));
 
       const map = {};
       for (const hb of fixedHabits) {
@@ -71,9 +356,55 @@ export function AppProvider({ children }) {
       }
       setCompletions(map);
 
+      // Try loading sessions, split_schedule & test_days from backend
+      try {
+        const remoteSessions = await apiAuth("?type=habit_session");
+        if (Array.isArray(remoteSessions) && remoteSessions.length > 0) {
+          const localSessions = lsGet("dailycycle.sessions", []);
+          const localById = new Map(localSessions.map((s) => [String(s.id), s]));
+          const merged = remoteSessions.map((rs) => ({
+            ...rs,
+            ...(localById.get(String(rs.id)) || {}),
+          }));
+          setSessions(merged);
+          lsSet("dailycycle.sessions", merged);
+        }
+      } catch {}
+
+      try {
+        const remoteSplits = await apiAuth("?type=split_schedule");
+        if (Array.isArray(remoteSplits) && remoteSplits.length > 0) {
+          setSplitSchedule(remoteSplits);
+          lsSet("dailycycle.splitSchedule", remoteSplits);
+        }
+      } catch {}
+
+      try {
+        const remoteTests = await apiAuth("?type=test_days");
+        if (Array.isArray(remoteTests) && remoteTests.length > 0) {
+          setTestDays(remoteTests);
+          lsSet("dailycycle.testDays", remoteTests);
+        }
+      } catch {}
+
+      try {
+        const remoteWeights = await apiAuth("?type=body_weights");
+        if (Array.isArray(remoteWeights) && remoteWeights.length > 0) {
+          setBodyWeights(remoteWeights);
+          lsSet("dailycycle.bodyWeights", remoteWeights);
+        }
+      } catch {}
+
+      try {
+        const remoteTestWeeks = await apiAuth("?type=planned_test_weeks");
+        if (Array.isArray(remoteTestWeeks) && remoteTestWeeks.length > 0) {
+          setPlannedTestWeeks(remoteTestWeeks);
+          lsSet("dailycycle.plannedTestWeeks", remoteTestWeeks);
+        }
+      } catch {}
+
       lsSet("dailycycle.groups", allGroups);
       lsSet("dailycycle.habits", fixedHabits);
-      lsSet("dailycycle.todos", t || []);
       lsSet("dailycycle.completions", map);
     } catch (err) {
       console.error("Load error:", err);
@@ -159,97 +490,220 @@ export function AppProvider({ children }) {
     }
   };
 
-  const toggleTodo = async (todo) => {
-    const nowIso = new Date().toISOString();
-    const nextDone = !todo.done;
-    console.log(`Toggling todo "${todo.name}" (ID: ${todo.id}) to ${nextDone ? "done" : "not done"}`); // Debug-Log
-    const upd = {
-      ...todo,
-      done: nextDone,
-      done_at: nextDone ? nowIso : null
+  const saveGroup = async (payload) => {
+    const cleanName = (payload?.name || "").trim();
+    if (!cleanName) return;
+    const body = {
+      name: cleanName,
+      color: payload.color || "#6366f1",
+      sort_order: payload.sort_order ?? (groups?.length || 0),
     };
-  console.log("API Payload:", upd); // Debug-Log
-    await apiAuth(`type=todos&id=${todo.id}`, {
-      method: "POST",
-      body: JSON.stringify(upd),
-    });
-
-    setTodos((prev) => {
-      const arr = [upd, ...prev.filter((t) => Number(t.id) !== Number(todo.id))];
-      lsSet("dailycycle.todos", arr);
-      return arr;
-    });
-  };
-
-  const saveTodo = async (payload) => {
     try {
-      const nowIso = new Date().toISOString();
-
-      // UPDATE (Bearbeiten)
-      if (payload.id != null) {
-        const existing = todos.find((t) => Number(t.id) === Number(payload.id));
-
-        // Wenn wir das Todo lokal kennen => echtes Update
-        if (existing) {
-          const merged = {
-            ...existing,
-            ...payload,
-            createdAt: existing.createdAt ?? payload.createdAt ?? nowIso,
-          };
-
-          merged.done_at = merged.done
-            ? (payload.done_at ?? existing.done_at ?? merged.createdAt ?? nowIso)
-            : null;
-
-          await apiAuth(`type=todos&id=${payload.id}`, {
-            method: "POST",
-            body: JSON.stringify(merged),
-          });
-
-          // replace statt map (stabil gegen Doppelte)
-          setTodos((prev) => {
-            const arr = [merged, ...prev.filter((t) => Number(t.id) !== Number(payload.id))];
-            lsSet("dailycycle.todos", arr);
-            return arr;
-          });
-
-          toast.success(`"${merged.name}" aktualisiert ✅`);
-          return;
+      const isUpdate = !!payload.id;
+      const res = await apiAuth(
+        isUpdate ? `?type=groups&id=${payload.id}` : `?type=groups`,
+        {
+          method: "POST",
+          body: JSON.stringify(body),
         }
-        // Wenn nicht gefunden => fällt durch zu CREATE (z.B. alte/temporäre ID)
+      );
+      if (isUpdate) {
+        setGroups((gs) => {
+          const next = gs.map((g) => (g.id === payload.id ? { ...g, ...body } : g));
+          lsSet("dailycycle.groups", next);
+          return next;
+        });
+      } else {
+        const id = res?.id || (Math.random() * 1e9) | 0;
+        setGroups((gs) => {
+          const next = [...gs, { ...body, id }];
+          lsSet("dailycycle.groups", next);
+          return next;
+        });
       }
-
-      // CREATE (Neu) 
-      const body = {
-        ...payload,
-        createdAt: payload.createdAt ?? nowIso,
-        done: false,
-        done_at: null,
-      };
-
-      await apiAuth("type=todos", {
-        method: "POST",
-        body: JSON.stringify(body),
-      });
-
-      // ✅ Wichtig: direkt neu laden, damit wir die echte Backend-ID bekommen
-      await loadAll();
-
-      toast.success(`"${body.name}" hinzugefügt ✨`);
+      toast.success(`Gruppe "${cleanName}" ${isUpdate ? "aktualisiert" : "angelegt"}`);
     } catch (err) {
-      console.error("❌ Fehler beim Speichern des Todos:", err);
-      toast.error("Fehler beim Speichern der Aufgabe");
+      console.error("saveGroup failed:", err);
+      toast.error("Fehler beim Speichern der Gruppe");
     }
   };
 
-  const deleteTodo = async (id) => {
+  const deleteGroup = async (id) => {
+    setGroups((gs) => {
+      const next = gs.filter((g) => String(g.id) !== String(id));
+      lsSet("dailycycle.groups", next);
+      return next;
+    });
     try {
-      await apiAuth(`type=todos&id=${id}`, { method: "DELETE" });
-      setTodos((ts) => ts.filter((t) => t.id !== id));
-      toast.success("Aufgabe gelöscht");
-    } catch (err) {
-      toast.error("Fehler beim Löschen der Aufgabe");
+      await apiAuth(`?type=groups&id=${id}`, { method: "DELETE" });
+      toast.success("Gruppe gelöscht");
+    } catch {
+      toast.error("Fehler beim Löschen der Gruppe");
     }
+  };
+
+  const reorderGroups = async (nextList) => {
+    const withOrder = nextList.map((g, idx) => ({ ...g, sort_order: idx }));
+    setGroups(withOrder);
+    lsSet("dailycycle.groups", withOrder);
+    try {
+      const payload = withOrder.map((g, idx) => ({ id: g.id, sort_order: idx }));
+      await apiAuth("?type=groups", {
+        method: "POST",
+        body: JSON.stringify(payload),
+      });
+    } catch {
+      toast.error("Fehler beim Sortieren der Gruppen");
+    }
+  };
+
+  // Find a matching weekly routine habit for a logged session so both stay in sync
+  const findMatchingHabit = (session) => {
+    const disc = session.discipline || "gym";
+    const focus = (session.focus || "").toLowerCase();
+    const hName = (session.habit_name || "").toLowerCase();
+
+    const aliases = {
+      "brust & rücken": ["brust & rücken", "brust", "rücken"],
+      "schultern & arme": ["schultern & arme", "arme & schultern", "arme", "schultern"],
+      beine: ["beine", "leg", "legs"],
+      oberkörper: ["oberkörper", "upper body"],
+      laufen: ["laufen", "joggen"],
+      schwimmen: ["schwimmen"],
+      dehnen: ["dehnen", "mobility", "stretch"],
+    };
+
+    const targetTerms = aliases[focus] || (focus ? [focus] : []);
+    for (const h of habits || []) {
+      const name = (h.name || "").toLowerCase().trim();
+      if (targetTerms.some((t) => name.includes(t))) return h;
+      if (hName && name && (hName.includes(name) || name.includes(hName))) return h;
+    }
+
+    // Fallback: match by discipline keywords
+    if (disc === "running") {
+      return (habits || []).find((h) => /lauf|jog|run/i.test(h.name || ""));
+    }
+    if (disc === "swimming") {
+      return (habits || []).find((h) => /schwimm|swim/i.test(h.name || ""));
+    }
+    if (disc === "stretching") {
+      return (habits || []).find((h) => /dehn|stretch|mobil/i.test(h.name || ""));
+    }
+    return null;
+  };
+
+  const logSession = async (sessionPayload) => {
+    const localId = sessionPayload.id || `sess_${Date.now()}_${Math.floor(Math.random() * 1000)}`;
+    const matchedHabit = !sessionPayload.habit_id
+      ? findMatchingHabit(sessionPayload)
+      : null;
+
+    const entry = {
+      ...sessionPayload,
+      habit_id: sessionPayload.habit_id || matchedHabit?.id || null,
+      id: localId,
+      date: sessionPayload.date || toISO(activeDate),
+      createdAt: sessionPayload.createdAt || new Date().toISOString(),
+    };
+
+    // Save locally immediately for instant UI & stats feedback
+    setSessions((prev) => {
+      const updated = [entry, ...prev];
+      lsSet("dailycycle.sessions", updated);
+      return updated;
+    });
+
+    // Sync matching routine completion locally so routine card updates immediately
+    if (entry.habit_id) {
+      setCompletions((prev) => {
+        const copy = structuredClone(prev || {});
+        if (!copy[entry.habit_id]) copy[entry.habit_id] = {};
+        copy[entry.habit_id][entry.date] = (copy[entry.habit_id][entry.date] || 0) + 1;
+        lsSet("dailycycle.completions", copy);
+        return copy;
+      });
+    }
+
+      // Also sync to backend if available
+    try {
+      const res = await apiAuth("?type=habit_session", {
+        method: "POST",
+        body: JSON.stringify({
+          habit_id: entry.habit_id,
+          habit_name: entry.habit_name || "",
+          intensity: Number(entry.intensity || 5),
+          duration: Number(entry.duration || 0),
+          distance: entry.distance ? Number(entry.distance) : null,
+          discipline: entry.discipline,
+          focus: entry.focus || "",
+          notes: entry.notes || "",
+          exercises: Array.isArray(entry.exercises) ? entry.exercises : [],
+          startedAt: entry.startedAt || null,
+          endedAt: entry.endedAt || null,
+          date: entry.date,
+        }),
+      });
+      if (res?.id) {
+        setSessions((prev) => {
+          const updated = prev.map((s) => (s.id === localId ? { ...s, id: res.id } : s));
+          lsSet("dailycycle.sessions", updated);
+          return updated;
+        });
+      }
+    } catch (err) {
+      console.warn("Session API sync failed (saved locally):", err);
+    }
+
+    return entry;
+  };
+
+  const finishActiveSession = async (overrideData = null) => {
+    const current = overrideData || activeSession;
+    if (!current) return null;
+    const endedAt = Date.now();
+    const elapsedMin = current.startedAt
+      ? Math.max(1, Math.round((endedAt - current.startedAt) / 60000))
+      : 0;
+    const saved = await logSession({
+      ...current,
+      startedAt: current.startedAt || endedAt,
+      endedAt,
+      duration: Number(current.duration) > 0 ? Number(current.duration) : elapsedMin,
+    });
+    discardActiveSession();
+    return saved;
+  };
+
+  const updateSession = async (sessionId, updatedFields) => {
+    setSessions((prev) => {
+      const updated = prev.map((s) =>
+        String(s.id) === String(sessionId) ? { ...s, ...updatedFields } : s
+      );
+      lsSet("dailycycle.sessions", updated);
+      return updated;
+    });
+    try {
+      if (typeof sessionId === "number" || /^\d+$/.test(String(sessionId))) {
+        await apiAuth(`?type=habit_session&id=${sessionId}`, {
+          method: "POST",
+          body: JSON.stringify({ id: sessionId, ...updatedFields }),
+        });
+      }
+    } catch {}
+  };
+
+  const deleteSession = async (sessionId) => {
+    setSessions((prev) => {
+      const updated = prev.filter((s) => s.id !== sessionId);
+      lsSet("dailycycle.sessions", updated);
+      return updated;
+    });
+    try {
+      if (typeof sessionId === "number" || /^\d+$/.test(String(sessionId))) {
+        await apiAuth(`?type=habit_session&id=${sessionId}`, { method: "DELETE" });
+      }
+    } catch {}
   };
 
   const resetToday = async (habit) => {
@@ -271,6 +725,137 @@ export function AppProvider({ children }) {
     }
   };
 
+  // Overall training streak (consecutive days with >=1 session or completion, plus consecutive active weeks)
+  const trainingStreak = useMemo(() => {
+    const activeDates = new Set();
+    for (const s of sessions || []) {
+      if (s?.date) activeDates.add(s.date);
+    }
+    for (const hMap of Object.values(completions || {})) {
+      for (const [iso, val] of Object.entries(hMap || {})) {
+        if (Number(val) > 0) activeDates.add(iso);
+      }
+    }
+
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const todayISO = toISO(today);
+    const yesterdayISO = toISO(addDays(today, -1));
+
+    let dayStreak = 0;
+    let cursor = activeDates.has(todayISO)
+      ? today
+      : activeDates.has(yesterdayISO)
+      ? addDays(today, -1)
+      : null;
+
+    while (cursor && activeDates.has(toISO(cursor))) {
+      dayStreak += 1;
+      cursor = addDays(cursor, -1);
+    }
+
+    // Weekly streak (consecutive weeks with >=1 training)
+    const getMonday = (d) => {
+      const copy = new Date(d);
+      copy.setDate(copy.getDate() - ((copy.getDay() + 6) % 7));
+      copy.setHours(0, 0, 0, 0);
+      return copy;
+    };
+    const activeWeeks = new Set();
+    for (const iso of activeDates) {
+      const d = new Date(`${iso}T00:00:00`);
+      if (!Number.isNaN(d.getTime())) activeWeeks.add(toISO(getMonday(d)));
+    }
+
+    let weekStreak = 0;
+    let wCursor = getMonday(today);
+    if (!activeWeeks.has(toISO(wCursor))) {
+      wCursor = addDays(wCursor, -7);
+    }
+    while (activeWeeks.has(toISO(wCursor))) {
+      weekStreak += 1;
+      wCursor = addDays(wCursor, -7);
+    }
+
+    return {
+      days: dayStreak,
+      weeks: weekStreak,
+      trainedToday: activeDates.has(todayISO),
+    };
+  }, [sessions, completions]);
+
+  // Individual weekly streaks: Gym goal (daysPerWeek), per split day, and per discipline
+  const detailedStreaks = useMemo(() => {
+    const getMonday = (d) => {
+      const copy = new Date(d);
+      copy.setDate(copy.getDate() - ((copy.getDay() + 6) % 7));
+      copy.setHours(0, 0, 0, 0);
+      return copy;
+    };
+
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const currentMonday = getMonday(today);
+    const currentWeekISO = toISO(currentMonday);
+
+    // Group sessions by weekMondayISO
+    const byWeek = new Map();
+    for (const s of sessions || []) {
+      if (!s?.date) continue;
+      const d = new Date(`${s.date}T00:00:00`);
+      if (Number.isNaN(d.getTime())) continue;
+      const wIso = toISO(getMonday(d));
+      if (!byWeek.has(wIso)) byWeek.set(wIso, []);
+      byWeek.get(wIso).push(s);
+    }
+
+    const countConsecutiveWeeks = (predicate) => {
+      let streak = 0;
+      const curDone = predicate(byWeek.get(currentWeekISO) || [], currentWeekISO);
+      let cursor = curDone ? currentMonday : addDays(currentMonday, -7);
+      while (true) {
+        const wIso = toISO(cursor);
+        if (!predicate(byWeek.get(wIso) || [], wIso)) break;
+        streak += 1;
+        cursor = addDays(cursor, -7);
+      }
+      return streak;
+    };
+
+    const activeCfg = getSplitForDate(toISO(today));
+    const gymGoalWeeks = countConsecutiveWeeks((list, wIso) => {
+      const cfg = getSplitForDate(wIso);
+      const target = Number(cfg?.daysPerWeek || gymConfig?.daysPerWeek || 4);
+      const splitObj = GYM_SPLITS[cfg?.split || gymConfig?.split] || GYM_SPLITS.ppl;
+      const gymSessions = list.filter((s) => s.discipline === "gym");
+      if (gymSessions.length < target) return false;
+
+      const doneFocuses = new Set(gymSessions.map((s) => s.focus).filter(Boolean));
+      if (target >= splitObj.days.length) {
+        return splitObj.days.every((d) => doneFocuses.has(d));
+      }
+      const matched = splitObj.days.filter((d) => doneFocuses.has(d)).length;
+      return matched >= target;
+    });
+
+    const activeSplit = GYM_SPLITS[activeCfg?.split || gymConfig?.split] || GYM_SPLITS.ppl;
+    const splitDays = {};
+    for (const dayName of activeSplit.days) {
+      splitDays[dayName] = countConsecutiveWeeks((list) =>
+        list.some((s) => s.discipline === "gym" && s.focus === dayName)
+      );
+    }
+
+    const disciplines = {};
+    for (const dKey of ["gym", "running", "swimming", "stretching", "free"]) {
+      disciplines[dKey] = countConsecutiveWeeks((list) =>
+        list.some((s) => s.discipline === dKey)
+      );
+    }
+
+    return { gymGoalWeeks, splitDays, disciplines };
+  }, [sessions, gymConfig, splitSchedule]);
+
   return (
     <AppContext.Provider
       value={{
@@ -278,14 +863,39 @@ export function AppProvider({ children }) {
         setActiveDate,
         groups,
         habits,
-        todos,
         completions,
+        sessions,
+        gymConfig,
+        setGymConfig,
+        splitSchedule,
+        addSplitChange,
+        deleteSplitChange,
+        getSplitForDate,
+        testDays,
+        logTestDay,
+        deleteTestDay,
+        plannedTestWeeks,
+        isDateInTestWeek,
+        togglePlannedTestWeek,
+        bodyWeights,
+        logBodyWeight,
+        deleteBodyWeight,
+        detectSessionPRs,
+        activeSession,
+        startOrUpdateActiveSession,
+        finishActiveSession,
+        discardActiveSession,
+        trainingStreak,
+        detailedStreaks,
         increment,
         saveHabit,
         deleteHabit,
-        toggleTodo,
-        saveTodo,
-        deleteTodo,
+        saveGroup,
+        deleteGroup,
+        reorderGroups,
+        logSession,
+        updateSession,
+        deleteSession,
         loadAll,
         resetToday,
         theme,

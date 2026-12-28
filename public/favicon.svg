@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="bg" x1="4" y1="4" x2="60" y2="60" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0f172a" />
+      <stop offset="100%" stop-color="#1e1b4b" />
+    </linearGradient>
+    <linearGradient id="glow" x1="8" y1="8" x2="56" y2="56" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#6366f1" />
+      <stop offset="50%" stop-color="#8b5cf6" />
+      <stop offset="100%" stop-color="#22d3ee" />
+    </linearGradient>
+  </defs>
+  <!-- Dark Athletic Base + Gradient Rim -->
+  <rect x="2" y="2" width="60" height="60" rx="16" fill="url(#bg)" stroke="url(#glow)" stroke-width="2.5" />
+  <!-- Subtle Ambient Glow -->
+  <circle cx="32" cy="32" r="18" fill="url(#glow)" fill-opacity="0.18" />
+  <!-- Crisp Gradient Plus -->
+  <rect x="28.5" y="16" width="7" height="32" rx="3.5" fill="url(#glow)" />
+  <rect x="16" y="28.5" width="32" height="7" rx="3.5" fill="url(#glow)" />
+  <!-- Inner White Highlight Core -->
+  <rect x="30.5" y="19" width="3" height="26" rx="1.5" fill="#ffffff" fill-opacity="0.85" />
+  <rect x="19" y="30.5" width="26" height="3" rx="1.5" fill="#ffffff" fill-opacity="0.85" />
+</svg>

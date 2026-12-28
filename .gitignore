@@ -22,6 +22,9 @@ yarn-error.log*
 .env.local
 .env.*.local
 
+# local dev sqlite database
+dev-server/*.sqlite*
+
 # Editor directories and files
 .idea
 .vscode

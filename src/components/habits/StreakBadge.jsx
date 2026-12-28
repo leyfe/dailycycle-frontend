@@ -14,16 +14,18 @@ export default function StreakBadge({ value, minVisible = 3, size = "sm", classN
   if (!value || Math.abs(value) < minVisible) return null;
 
   const isPositive = value > 0;
-  const bg = isPositive ? "bg-slate-400 text-slate-100 dark:bg-neutral-400 dark:text-neutral-100" : "bg-rose-400 text-slate-100";
+  const bg = isPositive
+    ? "bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/25"
+    : "bg-rose-500/15 text-rose-500 dark:text-rose-400 border border-rose-500/25";
   const icon = isPositive ? (
-    <Flame size={size === "lg" ? 18 : 14} className="text-slate-200" />
+    <Flame size={size === "lg" ? 16 : 12} className="text-amber-500 shrink-0" />
   ) : (
-    <Snowflake size={size === "lg" ? 18 : 14} className="text-slate-100" />
+    <Snowflake size={size === "lg" ? 16 : 12} className="text-rose-500 shrink-0" />
   );
 
   return (
     <div
-      className={`flex items-center h-5 px-2 rounded-lg text-xs gap-1 font-medium select-none shadow-sm ${bg} ${className}`}
+      className={`inline-flex items-center h-6 px-2 rounded-full text-[11px] gap-1 font-bold select-none shrink-0 ${bg} ${className}`}
     >
       {icon}
       <span>{Math.abs(value)}</span>

@@ -27,6 +27,7 @@ import ButtonConfetti from "./ButtonConfetti";
 import StreakBadge from "./StreakBadge";
 import { toISO, addDays, calculateStreak, periodCount, limitFor, weekIsoList} from "@/utils/habitUtils"; 
 import { getLinkedGroup, isAnyOfGroupDone } from "@/utils/habitLinks";
+import { getDisciplineMeta, formatPace, formatSwimPace } from "@/utils/trainingConfig";
 
 
 /* ------------------------------- Hauptkomponente ------------------------------- */
@@ -40,9 +41,12 @@ export default function HabitCard({
   onResetTodayRequest,
   completions,
   groupColor = "slate",
-  isPreview = false, 
+  isPreview = false,
+  onQuickAction = null,
+  hideMenu = false,
+  streakOverride = null,
 }) {
-  const { habits: allHabits, groups } = useContext(AppContext);
+  const { habits: allHabits, sessions } = useContext(AppContext);
 
   const isBadHabit = habit.type === "bad";
   const [localCompletions, setLocalCompletions] = useState(completions);
@@ -53,10 +57,15 @@ export default function HabitCard({
   const [streak, setStreak] = useState(0);
   const [isLocalUpdate, setIsLocalUpdate] = useState(false);
 
-  const group = groups.find((g) => g.id === habit.group_id);
-  const isSportHabit =
-    group?.name?.toLowerCase().includes("sport") ||
-    group?.name?.toLowerCase().includes("training");
+  const disciplineMeta = getDisciplineMeta(habit);
+  const todayISO = toISO(activeDate);
+  const todaySession = useMemo(() => {
+    return (sessions || []).find((s) => {
+      if (s.date !== todayISO) return false;
+      if (habit.id === "__gym_routine__") return s.discipline === "gym";
+      return String(s.habit_id) === String(habit.id);
+    });
+  }, [sessions, habit.id, todayISO]);
 
 // 🔄 Wenn globale Completions sich ändern (z. B. Reset), übernehmen
 useEffect(() => {
@@ -72,13 +81,12 @@ useEffect(() => {
   const groupIds = getLinkedGroup(habit, allHabits);
   const linkedDone = isAnyOfGroupDone(groupIds, allHabits, activeDate, localCompletions);
 
-  // Endgültiger Done-Status (bad habits bleiben bei count===0 Logik)
-  const done = isBadHabit ? ownCount <= ownLimit : linkedDone;
+  // Endgültiger Done-Status (auch für virtuelle Karten wie Gym, die nicht in allHabits stehen)
+  const done = isBadHabit ? ownCount <= ownLimit : (linkedDone || ownCount >= ownLimit);
 
   // Wochenfortschritt (nur bis inkl. „heute“)
   const weekISOs = weekIsoList(activeDate);
   const by = localCompletions?.[habit.id] || {};
-  const todayISO = toISO(activeDate);
   const upToToday = weekISOs.filter((iso) => iso <= todayISO);
 
   let weekProgress = 0;
@@ -101,6 +109,22 @@ useEffect(() => {
   const [shake, setShake] = useState(false);
   const [showIntensity, setShowIntensity] = useState(false);
   const { setHoveredHabitId } = useContext(AppContext);
+  const prevDoneRef = useRef(done);
+
+  useEffect(() => {
+    if (!prevDoneRef.current && done && !isPreview) {
+      setConfetti(true);
+      setShake(true);
+      if (navigator.vibrate) navigator.vibrate([30, 30, 50]);
+      const t = setTimeout(() => {
+        setConfetti(false);
+        setShake(false);
+      }, 950);
+      prevDoneRef.current = done;
+      return () => clearTimeout(t);
+    }
+    prevDoneRef.current = done;
+  }, [done, isPreview]);
 
   // Long-Press fürs Dropdown
     const timer = useRef(null);
@@ -128,40 +152,13 @@ useEffect(() => {
     };
 
 const handleIncrement = () => {
-  const iso = toISO(activeDate);
-  const by = localCompletions?.[habit.id] || {};
-  const limit = limitFor(habit);
-  const prevCount = Number(by[iso] || 0);
-
-  const nextBy = { ...by, [iso]: prevCount + 1 };
-  const nextCompletions = { ...localCompletions, [habit.id]: nextBy };
-
-  // 🧠 Direkt hier:
-  const newStreak = calculateStreak(habit, nextCompletions, activeDate);
-  setStreak(newStreak); // sofort sichtbar!
-
-  setLocalCompletions(nextCompletions);
-  setIsLocalUpdate(true);
-
-  // 🔄 Server/Store sync
-  increment(habit.id, activeDate);
-
-  // 🎉 Animation (optional)
-  if (isSportHabit) setTimeout(() => setShowIntensity(true), 300);
-
-  if (prevCount < limit && prevCount + 1 >= limit) {
-    setPartyMode(true);
-    setConfetti(true);
-    setShake(true);
-    setTimeout(() => setPartyMode(false), 800);
-    setTimeout(() => setConfetti(false), 1000);
-    setTimeout(() => setShake(false), 700);
-  }
+  // Open the workout log modal first; actual increment happens on Save (alsoIncrement)
+  setShowIntensity(true);
 };
 
 const cardColor = done
-  ? "bg-slate-300 dark:bg-neutral-800 opacity-50 border-slate-200/0 text-slate-400 dark:text-neutral-500 shadow-none"
-  : "bg-slate-100 dark:bg-neutral-800 border-slate-300 dark:border-neutral-700";
+  ? `bg-slate-100/70 dark:bg-neutral-900/60 border-emerald-500/30 text-slate-500 dark:text-neutral-400 shadow-sm`
+  : `bg-white/90 dark:bg-neutral-900/90 border-slate-200/80 dark:border-neutral-800 shadow-lg shadow-slate-200/60 dark:shadow-black/30 hover:border-slate-300 dark:hover:border-neutral-700`;
 
   /* -------------------------------- Render -------------------------------- */
 
@@ -197,42 +194,56 @@ const cardColor = done
     >
 
       {/* Kopfzeile */}
-      <div className="flex flex-1 items-center justify-between relative z-10">
-        <div className="flex flex-1 items-center gap-3 pl-1">
-            {habit.icon && (
-            <span className="text-slate-500 dark:text-neutral-300">
-                {React.createElement(
-                Icons[habit.icon] || CustomIcons[habit.icon] || Icons.HelpCircle,
-                { size: 22 }
-                )}
-            </span>
+      <div className="flex flex-1 items-center justify-between gap-2 relative z-10 min-w-0">
+        <div
+          onClick={() => {
+            if (todaySession && !isPreview) setShowIntensity(true);
+          }}
+          className={`flex flex-1 items-center gap-3 pl-1 min-w-0 ${
+            todaySession && !isPreview ? "cursor-pointer" : ""
+          }`}
+        >
+          <div className={`p-2.5 rounded-xl border shrink-0 ${disciplineMeta.badgeClass}`}>
+            {React.createElement(
+              Icons[habit.icon] || CustomIcons[habit.icon] || Icons[disciplineMeta.icon] || Icons.Dumbbell,
+              { size: 20 }
             )}
-            <div>
-                <h3 className="font-semibold -mb-1 text-slate-600 dark:text-neutral-200 text-md ">
-                    {habit.name}
-                </h3>
-                <span className="text-xs text-slate-500 dark:text-neutral-400">
-                    {ownCount}/{ownLimit}{" "}
-                    <span className="opacity-70">
-                        {habit.frequency === "täglich"
-                        ? "täglich"
-                        : habit.frequency === "pro_woche"
-                        ? "wöchentlich"
-                        : habit.frequency === "pro_monat"
-                        ? "monatlich"
-                        : habit.frequency === "pro_jahr"
-                        ? "jährlich"
-                        : ""}
-                    </span>
+          </div>
+          <div className="min-w-0">
+            <h3 className="font-semibold text-slate-800 dark:text-neutral-100 text-sm sm:text-base truncate">
+              {habit.name}
+            </h3>
+            <div className="text-xs text-slate-500 dark:text-neutral-400 flex items-center gap-2 flex-wrap mt-0.5">
+              <span>
+                {ownCount}/{ownLimit}{" "}
+                <span className="opacity-70">
+                  {habit.frequency === "täglich"
+                    ? "täglich"
+                    : habit.frequency === "pro_woche"
+                    ? "pro Woche"
+                    : habit.frequency === "pro_monat"
+                    ? "pro Monat"
+                    : habit.frequency === "pro_jahr"
+                    ? "pro Jahr"
+                    : ""}
                 </span>
+              </span>
             </div>
+          </div>
         </div>
 
-        {!isPreview && Math.abs(streak) >= 3 && (
-          <StreakBadge value={streak} />
-        )}
+        {!isPreview &&
+          (streakOverride !== null
+            ? streakOverride > 0
+            : Math.abs(streak) >= 3) && (
+            <StreakBadge
+              value={streakOverride !== null ? streakOverride : streak}
+              minVisible={streakOverride !== null ? 1 : 3}
+              className={hideMenu ? "mr-2" : ""}
+            />
+          )}
         
-        {!isPreview && (
+        {!isPreview && !hideMenu && (
         <Dropdown isOpen={menuOpen} onOpenChange={setMenuOpen}>
           <DropdownTrigger>
             <Button
@@ -255,30 +266,32 @@ const cardColor = done
               if (key === "delete") {
                 toast.custom(
                   (t) => (
-                    <div className="bg-slate-500 min-w-[90%] text-slate-200 px-4 py-3 rounded-xl shadow-lg flex flex-col items-center gap-3">
-                      <span className="text-sm font-medium">
-                        Löschen bestätigen?
+                    <div className="w-[calc(100vw-32px)] max-w-sm rounded-2xl px-4 py-3 backdrop-blur-xl bg-white/95 dark:bg-neutral-900/95 text-slate-900 dark:text-white border border-slate-200/80 dark:border-neutral-800 shadow-xl shadow-indigo-500/15 flex items-center justify-between gap-3">
+                      <span className="text-xs font-semibold truncate">
+                        „{habit.name}“ löschen?
                       </span>
-                      <div className="flex gap-2">
+                      <div className="flex items-center gap-1.5 shrink-0">
                         <button
-                          className="px-3 py-1 bg-slate-600 rounded-md hover:bg-slate-500 transition"
+                          type="button"
+                          className="px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-100 dark:bg-neutral-800 text-slate-600 dark:text-neutral-300 active:scale-95 transition-transform"
                           onClick={() => toast.dismiss(t.id)}
                         >
                           Abbrechen
                         </button>
                         <button
-                          className="px-3 py-1 bg-slate-200 text-slate-500 rounded-md hover:bg-slate-100 transition"
+                          type="button"
+                          className="px-3 py-1.5 rounded-xl text-xs font-semibold bg-rose-500 text-white shadow-sm shadow-rose-500/25 active:scale-95 transition-transform"
                           onClick={() => {
                             toast.dismiss(t.id);
                             onDeleteRequest(habit);
                           }}
                         >
-                          OK
+                          Löschen
                         </button>
                       </div>
                     </div>
                   ),
-                  { duration: 4000 }
+                  { duration: 5000 }
                 );
               }
               setMenuOpen(false);
@@ -287,15 +300,13 @@ const cardColor = done
             <DropdownItem key="edit" startContent={<Edit3 size={14} />}>
               Bearbeiten
             </DropdownItem>
-            {isSportHabit && (
-              <DropdownItem
-                key="intensity"
-                startContent={<Activity size={16} />}
-                onPress={() => setShowIntensity(true)}
-              >
-                Intensität bearbeiten
-              </DropdownItem>
-            )}
+            <DropdownItem
+              key="intensity"
+              startContent={<Activity size={16} />}
+              onPress={() => setShowIntensity(true)}
+            >
+              Training loggen / Details
+            </DropdownItem>
 
             <DropdownItem
               key="reset"
@@ -369,11 +380,23 @@ const cardColor = done
             className={`border-0 rounded-full h-12 w-12 relative z-10 transition-all duration-300 ${
               done ? "bg-slate-500/0" : "bg-slate-100 dark:bg-neutral-800"
             }`}
-            onPress={!isPreview ? handleIncrement : undefined}
+            onPress={
+              !isPreview
+                ? () => {
+                    if (todaySession) {
+                      setShowIntensity(true);
+                    } else if (onQuickAction) {
+                      onQuickAction();
+                    } else {
+                      handleIncrement();
+                    }
+                  }
+                : undefined
+            }
             isDisabled={isPreview}
           >
             {done ? (
-              <Check className="text-white" size={32} />
+              <Check className="text-white animate-pop" size={32} />
             ) : isBadHabit ? (
               <X className="text-slate-500 dark:text-neutral-500" size={32} />
             ) : (
@@ -386,6 +409,9 @@ const cardColor = done
       <HabitIntensityModal
         isOpen={showIntensity}
         habit={habit}
+        date={activeDate}
+        editSession={todaySession || null}
+        alsoIncrement
         onClose={() => setShowIntensity(false)}
       />
     </Card>

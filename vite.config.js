@@ -4,6 +4,15 @@ import path from "path";
 
 export default defineConfig(({ mode }) => ({
   base: mode === "production" ? "/habits/" : "/",
+  server: {
+    proxy: {
+      "/dev-api": {
+        target: "http://localhost:3001",
+        changeOrigin: true,
+        rewrite: (p) => p.replace(/^\/dev-api/, ""),
+      },
+    },
+  },
   plugins: [
     react({
       babel: { plugins: [] },

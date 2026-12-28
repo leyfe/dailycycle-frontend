@@ -1,408 +1,775 @@
-import React, { useEffect, useState, useContext } from "react";
+// src/pages/SettingsPage.jsx
+import React, { useContext, useRef, useState } from "react";
 import {
   Button,
-  Input,
+  Switch,
+  Card,
+  CardBody,
   Modal,
   ModalContent,
   ModalHeader,
   ModalBody,
   ModalFooter,
-  Switch,
-  Select,
-  SelectItem,
-  Divider,
-  Card,
+  Input,
 } from "@nextui-org/react";
 import { toast } from "react-hot-toast";
 import {
   Palette,
-  Pencil,
-  Trash2,
-  Plus,
-  ArrowLeft,
   Moon,
   Sun,
-  GripVertical,
   LogOut,
-  Settings,
-  HelpCircle,
-  Mail,
+  Dumbbell,
+  Download,
+  Upload,
   Database,
+  CheckCircle2,
+  User,
+  Sliders,
+  CalendarRange,
+  FolderPlus,
+  Plus,
+  Trash2,
+  Pencil,
+  ChevronUp,
+  ChevronDown,
+  Check,
+  X,
 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { AuthContext } from "@/context/AuthContext";
-import { api } from "../components"; //TODO: ist das richtig?
+import { lsGet, lsSet } from "../components";
 import { AppContext } from "@/context/AppContext";
 import Background from "../components/ui/Background.jsx";
-
-
-// 🧩 DnD imports
-import {
-  DndContext,
-  closestCenter,
-  PointerSensor,
-  useSensor,
-  useSensors,
-} from "@dnd-kit/core";
-import {
-  SortableContext,
-  useSortable,
-  verticalListSortingStrategy,
-  arrayMove,
-} from "@dnd-kit/sortable";
-import { CSS } from "@dnd-kit/utilities";
+import BottomNav from "../components/layout/BottomNav.jsx";
+import HabitIntensityModal from "../components/habits/HabitIntensityModal.jsx";
+import { GYM_SPLIT_LIST } from "@/utils/gymSplits";
 
 export default function SettingsPage() {
   const navigate = useNavigate();
-  const { logout } = useContext(AuthContext);
+  const fileInputRef = useRef(null);
+  const [showQuickLog, setShowQuickLog] = useState(false);
+  const { user, logout } = useContext(AuthContext);
+  const {
+    theme,
+    setTheme,
+    gymConfig,
+    setGymConfig,
+    habits,
+    sessions,
+    activeSession,
+    completions,
+    testDays,
+    splitSchedule,
+    groups,
+    saveGroup,
+    deleteGroup,
+    reorderGroups,
+  } = useContext(AppContext);
 
-  const [groups, setGroups] = useState([]);
-  const [editGroup, setEditGroup] = useState(null);
-  const [showModal, setShowModal] = useState(false);
+  const [showGroupModal, setShowGroupModal] = useState(false);
+  const [showGymDaysPicker, setShowGymDaysPicker] = useState(false);
+  const [showDefaultSetsPicker, setShowDefaultSetsPicker] = useState(false);
+  const [showTestIntervalPicker, setShowTestIntervalPicker] = useState(false);
+  const [groupModalDraft, setGroupModalDraft] = useState({
+    id: null,
+    name: "",
+    color: "#6366f1",
+    sort_order: 0,
+  });
 
-  // neue Settings
-  const [sortMode, setSortMode] = useState("default");
-  const [dayStart, setDayStart] = useState("05:00");
-  const [weekStart, setWeekStart] = useState("monday");
-
-  const { theme, setTheme, accentColor, setAccentColor } = useContext(AppContext);  
-
-  // 🔹 Gruppen laden
-  const loadGroups = async () => {
-    const g = await api("type=groups");
-    setGroups(Array.isArray(g) ? g.sort((a, b) => a.sort_order - b.sort_order) : []);
+  const openNewGroupModal = () => {
+    setGroupModalDraft({
+      id: null,
+      name: "",
+      color: "#6366f1",
+      sort_order: groups?.length || 0,
+    });
+    setShowGroupModal(true);
   };
-  useEffect(() => { loadGroups(); }, []);
 
-  // 🔹 Gruppen speichern/löschen (wie vorher)
-
-  const deleteGroup = async (id) => {
-    if (!window.confirm("Diese Gruppe wirklich löschen?")) return;
-    await api(`type=groups&id=${id}`, { method: "DELETE" });
-    toast.success("Gruppe gelöscht");
-    loadGroups();
+  const openEditGroupModal = (g, idx) => {
+    setGroupModalDraft({
+      id: g.id,
+      name: g.name || "",
+      color: g.color || "#6366f1",
+      sort_order: g.sort_order ?? idx,
+    });
+    setShowGroupModal(true);
   };
 
-  // 🔹 DnD-Handling
-  const sensors = useSensors(useSensor(PointerSensor));
-  const handleDragEnd = async (event) => {
-    const { active, over } = event;
-    if (!over || active.id === over.id) return;
+  const [prefs, setPrefs] = useState(() =>
+    lsGet("dailycycle.prefs", {
+      defaultSets: 3,
+      testReminderDays: 30,
+    })
+  );
 
-    const oldIndex = groups.findIndex((g) => String(g.id) === String(active.id));
-    const newIndex = groups.findIndex((g) => String(g.id) === String(over.id));
-    if (oldIndex === -1 || newIndex === -1) return;
+  const updatePref = (key, val) => {
+    setPrefs((prev) => {
+      const next = { ...prev, [key]: val };
+      lsSet("dailycycle.prefs", next);
+      return next;
+    });
+    toast.success("Einstellung gespeichert");
+  };
 
-    const newOrder = arrayMove(groups, oldIndex, newIndex).map((g, i) => ({
-      ...g,
-      sort_order: i + 1,
-    }));
-    setGroups(newOrder);
+  const handleExport = () => {
+    const backup = {
+      exportedAt: new Date().toISOString(),
+      gymConfig,
+      splitSchedule,
+      prefs,
+      habits,
+      sessions,
+      testDays,
+      completions,
+    };
+    const blob = new Blob([JSON.stringify(backup, null, 2)], {
+      type: "application/json",
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `dailycycle-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    toast.success("Backup heruntergeladen");
+  };
+
+  const handleImport = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const data = JSON.parse(String(reader.result || "{}"));
+        if (data.gymConfig) lsSet("dailycycle.gymConfig", data.gymConfig);
+        if (data.splitSchedule) lsSet("dailycycle.splitSchedule", data.splitSchedule);
+        if (data.prefs) lsSet("dailycycle.prefs", data.prefs);
+        if (Array.isArray(data.sessions)) lsSet("dailycycle.sessions", data.sessions);
+        if (Array.isArray(data.testDays)) lsSet("dailycycle.testDays", data.testDays);
+        if (Array.isArray(data.habits)) lsSet("dailycycle.habits", data.habits);
+        if (data.completions) lsSet("dailycycle.completions", data.completions);
+        toast.success("Backup wiederhergestellt – lade neu…");
+        setTimeout(() => window.location.reload(), 600);
+      } catch {
+        toast.error("Ungültige Backup-Datei");
+      }
+    };
+    reader.readAsText(file);
+  };
+
+  const executeClearCache = async () => {
+    [
+      "dailycycle.completions",
+      "dailycycle.sessions",
+      "dailycycle.habits",
+      "dailycycle.groups",
+      "dailycycle.splitSchedule",
+      "dailycycle.testDays",
+      "dailycycle.bodyWeights",
+      "dailycycle.plannedTestWeeks",
+    ].forEach((k) => localStorage.removeItem(k));
 
     try {
-      await api("type=groups", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(newOrder.map((g) => ({ id: g.id, sort_order: g.sort_order }))),
-      });
-      toast.success("Reihenfolge gespeichert");
-    } catch (err) {
-      toast.error("Fehler beim Speichern der Reihenfolge");
-    }
+      if ("serviceWorker" in navigator) {
+        const regs = await navigator.serviceWorker.getRegistrations();
+        await Promise.all(regs.map((r) => r.unregister()));
+      }
+      if ("caches" in window) {
+        const keys = await caches.keys();
+        await Promise.all(keys.map((k) => caches.delete(k)));
+      }
+    } catch {}
+
+    toast.success("Cache geleert – Hard-Refresh…");
+    setTimeout(() => {
+      const url = new URL(window.location.href);
+      url.searchParams.set("_cb", String(Date.now()));
+      window.location.replace(url.toString());
+    }, 350);
+  };
+
+  const handleClearCache = () => {
+    toast.custom(
+      (t) => (
+        <div className="w-[calc(100vw-32px)] max-w-sm rounded-2xl px-4 py-3 backdrop-blur-xl bg-white/95 dark:bg-neutral-900/95 text-slate-900 dark:text-white border border-slate-200/80 dark:border-neutral-800 shadow-xl shadow-indigo-500/15 flex items-center justify-between gap-3">
+          <span className="text-xs font-semibold truncate">
+            Cache leeren &amp; Hard-Refresh?
+          </span>
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              className="px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-100 dark:bg-neutral-800 text-slate-600 dark:text-neutral-300 active:scale-95 transition-transform"
+              onClick={() => toast.remove(t.id)}
+            >
+              Nein
+            </button>
+            <button
+              type="button"
+              className="px-3 py-1.5 rounded-xl text-xs font-semibold bg-gradient-to-r from-indigo-500 to-violet-600 text-white shadow-sm active:scale-95 transition-transform"
+              onClick={() => {
+                toast.remove(t.id);
+                executeClearCache();
+              }}
+            >
+              Leeren
+            </button>
+          </div>
+        </div>
+      ),
+      { id: "clear-cache-confirm", duration: 6000 }
+    );
   };
 
   const handleLogout = () => {
-    if (confirm("Möchtest du dich wirklich abmelden?")) {
-      logout();
-      navigate("/");
-    }
-  };
-
-  // 🔹 Dummy Funktionen für Export & Delete
-  const handleExport = () => toast.success("Export gestartet… (Demo)");
-  const handleDeleteAll = () => {
-    if (confirm("Wirklich ALLE Daten löschen?")) {
-      toast.success("Alle Daten gelöscht (Demo)");
-    }
-  };
-
-  // 🔹 Gruppe speichern (neu oder Update)
-  const saveGroup = async (payload) => {
-    try {
-      const res = await api(`type=groups${payload.id ? `&id=${payload.id}` : ""}`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-      });
-
-      const newId = res?.id || payload.id;
-
-      setGroups((prev) => {
-        const exists = prev.some((g) => g.id === payload.id);
-        if (exists) {
-          return prev.map((g) => (g.id === payload.id ? { ...g, ...payload } : g));
-        } else {
-          const maxOrder = Math.max(0, ...prev.map((g) => g.sort_order || 0));
-          const newGroup = { ...payload, id: newId, sort_order: maxOrder + 1 };
-          return [...prev, newGroup].sort((a, b) => a.sort_order - b.sort_order);
-        }
-      });
-
-      toast.success(payload.id ? "Gruppe aktualisiert" : "Gruppe erstellt");
-      setShowModal(false);
-      setEditGroup(null);
-      setTimeout(loadGroups, 250);
-    } catch (err) {
-      console.error(err);
-      toast.error("Fehler beim Speichern");
-    }
+    toast.custom(
+      (t) => (
+        <div className="w-[calc(100vw-32px)] max-w-sm rounded-2xl px-4 py-3 backdrop-blur-xl bg-white/95 dark:bg-neutral-900/95 text-slate-900 dark:text-white border border-slate-200/80 dark:border-neutral-800 shadow-xl shadow-indigo-500/15 flex items-center justify-between gap-3">
+          <span className="text-xs font-semibold truncate">
+            Wirklich abmelden?
+          </span>
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              className="px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-100 dark:bg-neutral-800 text-slate-600 dark:text-neutral-300 active:scale-95 transition-transform"
+              onClick={() => toast.remove(t.id)}
+            >
+              Nein
+            </button>
+            <button
+              type="button"
+              className="px-3 py-1.5 rounded-xl text-xs font-semibold bg-gradient-to-r from-rose-500 to-pink-500 text-white shadow-sm active:scale-95 transition-transform"
+              onClick={() => {
+                toast.remove(t.id);
+                logout();
+                navigate("/");
+              }}
+            >
+              Logout
+            </button>
+          </div>
+        </div>
+      ),
+      { id: "logout-confirm", duration: 6000 }
+    );
   };
 
   return (
-    <div className="min-h-screen transition-colors">
-      <Background></Background>
-      <div className="flex items-center gap-2 px-4 pt-4">
-        <Button
-          size="lg"
-          variant="light"
-          color="default"
-          radius="full"
-          isIconOnly
-          onPress={() => navigate("/")}
-        >
-          <ArrowLeft size={18} />
-        </Button>
-        <div className="font-semibold">Einstellungen</div>
-      </div>
+    <div
+      className={`min-h-screen transition-colors ${
+        activeSession
+          ? "pb-[calc(10.5rem+env(safe-area-inset-bottom))]"
+          : "pb-[calc(6.5rem+env(safe-area-inset-bottom))]"
+      }`}
+    >
+      <Background />
 
-      <main className="mx-auto max-w-5xl px-4 py-8 space-y-10">
+      <main className="mx-auto max-w-3xl px-4 pt-[max(0.75rem,env(safe-area-inset-top))] space-y-4">
+        <header className="sticky top-[max(0.5rem,env(safe-area-inset-top))] z-30 rounded-2xl px-3.5 py-2.5 backdrop-blur-2xl bg-white/60 dark:bg-neutral-900/55 border border-white/50 dark:border-white/10 shadow-lg shadow-slate-900/5 dark:shadow-black/30">
+          <div className="flex items-center justify-between">
+          <h1 className="text-lg font-bold text-slate-900 dark:text-white leading-tight">
+            Setup
+          </h1>
+          <Button
+            size="sm"
+            variant="flat"
+            radius="full"
+            startContent={<CalendarRange size={14} />}
+            onPress={() => navigate("/calendar")}
+            className="text-xs font-semibold"
+          >
+            Split planen
+          </Button>
+          </div>
+        </header>
 
-        {/* 🌓 Erscheinungsbild */}
-        <Card className="p-4 bg-content1">
-          <h2 className="text-lg font-semibold mb-4 flex items-center gap-2">
-            <Palette size={18} /> Erscheinungsbild
-          </h2>
-          <div className="flex justify-between items-center mb-4">
-            <span>Dark Mode</span>
+        {/* Gym Split & Wochenziel */}
+        <Card className="bg-white/85 dark:bg-neutral-900/85 border border-slate-200/80 dark:border-neutral-800 shadow-sm">
+          <CardBody className="p-4 space-y-3.5">
+            <div className="flex items-center gap-2.5">
+              <div className="p-2 rounded-xl bg-indigo-500/15 text-indigo-500 shrink-0">
+                <Dumbbell size={17} />
+              </div>
+              <div>
+                <h2 className="text-sm font-bold text-slate-900 dark:text-white">
+                  Aktiver Gym Split
+                </h2>
+                <p className="text-xs text-slate-500 dark:text-neutral-400">
+                  Standard-Split & Trainingstage pro Woche
+                </p>
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              {GYM_SPLIT_LIST.map((s) => {
+                const active = (gymConfig?.split || "ppl") === s.key;
+                return (
+                  <button
+                    key={s.key}
+                    type="button"
+                    onClick={() => {
+                      setGymConfig({ split: s.key });
+                      toast.success(`Split: ${s.label}`);
+                    }}
+                    className={`w-full text-left p-3 rounded-xl border transition-all flex items-center justify-between ${
+                      active
+                        ? "bg-indigo-500/15 border-indigo-500/50 text-slate-900 dark:text-white"
+                        : "bg-slate-50 dark:bg-neutral-800/60 border-slate-200 dark:border-neutral-800 text-slate-600 dark:text-neutral-300"
+                    }`}
+                  >
+                    <div>
+                      <div className="font-semibold text-sm">{s.label}</div>
+                      <div className="text-[11px] opacity-75">{s.days.join(" → ")}</div>
+                    </div>
+                    {active && <CheckCircle2 size={17} className="text-indigo-500 shrink-0" />}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="space-y-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setShowGymDaysPicker((v) => !v)}
+                className="w-full flex items-center justify-between py-1 text-left"
+              >
+                <span className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-neutral-400">
+                  Gym-Tage pro Woche
+                </span>
+                <span className="inline-flex items-center justify-center gap-1 h-9 px-3.5 rounded-xl text-xs font-bold bg-gradient-to-r from-indigo-500 to-violet-600 text-white shadow-sm shadow-indigo-500/25">
+                  {gymConfig?.daysPerWeek || 4}x
+                  <ChevronDown
+                    size={13}
+                    className={`transition-transform ${showGymDaysPicker ? "rotate-180" : ""}`}
+                  />
+                </span>
+              </button>
+              {showGymDaysPicker && (
+                <div className="grid grid-cols-7 gap-1.5">
+                  {[1, 2, 3, 4, 5, 6, 7].map((n) => (
+                    <button
+                      key={n}
+                      type="button"
+                      onClick={() => {
+                        setGymConfig({ daysPerWeek: n });
+                        setShowGymDaysPicker(false);
+                        toast.success(`Wochenziel: ${n}x Gym`);
+                      }}
+                      className={`h-9 rounded-xl text-xs font-bold border transition-all ${
+                        (gymConfig?.daysPerWeek || 4) === n
+                          ? "bg-gradient-to-r from-indigo-500 to-violet-600 text-white border-transparent shadow-sm shadow-indigo-500/25"
+                          : "bg-slate-100 dark:bg-neutral-800 text-slate-600 dark:text-neutral-300 border-slate-200 dark:border-neutral-700"
+                      }`}
+                    >
+                      {n}x
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          </CardBody>
+        </Card>
+
+        {/* Routine-Gruppen */}
+        <Card className="bg-white/85 dark:bg-neutral-900/85 border border-slate-200/80 dark:border-neutral-800 shadow-sm">
+          <CardBody className="p-4 space-y-3.5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5">
+                <div className="p-2 rounded-xl bg-emerald-500/15 text-emerald-500 shrink-0">
+                  <FolderPlus size={17} />
+                </div>
+                <div>
+                  <h2 className="text-sm font-bold text-slate-900 dark:text-white">
+                    Routine-Gruppen
+                  </h2>
+                  <p className="text-xs text-slate-500 dark:text-neutral-400">
+                    Kategorien für deine Wochenroutinen
+                  </p>
+                </div>
+              </div>
+              <Button
+                size="sm"
+                variant="flat"
+                radius="full"
+                startContent={<Plus size={14} />}
+                onPress={openNewGroupModal}
+                className="text-xs font-semibold bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 shrink-0"
+              >
+                Gruppe
+              </Button>
+            </div>
+
+            {Array.isArray(groups) && groups.length > 0 && (
+              <div className="divide-y divide-slate-200/70 dark:divide-neutral-800 rounded-xl bg-slate-50/80 dark:bg-neutral-800/50 border border-slate-200/70 dark:border-neutral-800 px-3">
+                {groups.map((g, idx) => {
+                  const assignedHabits = (habits || []).filter(
+                    (h) => String(h.group_id) === String(g.id)
+                  );
+                  const moveGroup = (dir) => {
+                    const targetIdx = idx + dir;
+                    if (targetIdx < 0 || targetIdx >= groups.length) return;
+                    const copy = [...groups];
+                    const [moved] = copy.splice(idx, 1);
+                    copy.splice(targetIdx, 0, moved);
+                    reorderGroups(copy);
+                  };
+
+                  return (
+                    <div key={g.id} className="py-2.5">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2">
+                            <span
+                              className="w-2.5 h-2.5 rounded-full shrink-0"
+                              style={{ backgroundColor: g.color || "#6366f1" }}
+                            />
+                            <span className="text-xs font-bold text-slate-900 dark:text-white truncate">
+                              {g.name}
+                            </span>
+                          </div>
+                          <div className="text-[11px] text-slate-500 dark:text-neutral-400 mt-0.5 pl-4 truncate">
+                            {assignedHabits.length > 0
+                              ? assignedHabits.map((h) => h.name).join(" · ")
+                              : "Keine Routinen zugeordnet"}
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-0.5 shrink-0">
+                          <button
+                            type="button"
+                            disabled={idx === 0}
+                            aria-label="Nach oben"
+                            onClick={() => moveGroup(-1)}
+                            className="p-1 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-neutral-200 disabled:opacity-25"
+                          >
+                            <ChevronUp size={14} />
+                          </button>
+                          <button
+                            type="button"
+                            disabled={idx === groups.length - 1}
+                            aria-label="Nach unten"
+                            onClick={() => moveGroup(1)}
+                            className="p-1 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-neutral-200 disabled:opacity-25"
+                          >
+                            <ChevronDown size={14} />
+                          </button>
+                          <button
+                            type="button"
+                            aria-label={`Gruppe ${g.name} bearbeiten`}
+                            onClick={() => openEditGroupModal(g, idx)}
+                            className="p-1 rounded-lg text-slate-400 hover:text-indigo-500"
+                          >
+                            <Pencil size={13} />
+                          </button>
+                          <button
+                            type="button"
+                            aria-label={`Gruppe ${g.name} löschen`}
+                            onClick={() => deleteGroup(g.id)}
+                            className="p-1 rounded-lg text-slate-400 hover:text-rose-500"
+                          >
+                            <Trash2 size={13} />
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </CardBody>
+        </Card>
+
+        {/* Trainings-Präferenzen */}
+        <Card className="bg-white/85 dark:bg-neutral-900/85 border border-slate-200/80 dark:border-neutral-800 shadow-sm">
+          <CardBody className="p-4 space-y-3.5">
+            <div className="flex items-center gap-2.5">
+              <div className="p-2 rounded-xl bg-violet-500/15 text-violet-500 shrink-0">
+                <Sliders size={17} />
+              </div>
+              <div>
+                <h2 className="text-sm font-bold text-slate-900 dark:text-white">
+                  Trainings-Präferenzen
+                </h2>
+                <p className="text-xs text-slate-500 dark:text-neutral-400">
+                  Vorgaben für schnelles Loggen
+                </p>
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <button
+                type="button"
+                onClick={() => setShowDefaultSetsPicker((v) => !v)}
+                className="w-full flex items-center justify-between py-0.5 text-left"
+              >
+                <span className="text-xs font-medium text-slate-700 dark:text-neutral-300">
+                  Standard-Sätze (Gym)
+                </span>
+                <span className="inline-flex items-center justify-center gap-1 h-9 px-3.5 rounded-xl text-xs font-bold bg-gradient-to-r from-indigo-500 to-violet-600 text-white shadow-sm shadow-indigo-500/25">
+                  {prefs.defaultSets}
+                  <ChevronDown
+                    size={13}
+                    className={`transition-transform ${showDefaultSetsPicker ? "rotate-180" : ""}`}
+                  />
+                </span>
+              </button>
+              {showDefaultSetsPicker && (
+                <div className="grid grid-cols-5 gap-1.5">
+                  {[1, 2, 3, 4, 5].map((n) => (
+                    <button
+                      key={n}
+                      type="button"
+                      onClick={() => {
+                        updatePref("defaultSets", n);
+                        setShowDefaultSetsPicker(false);
+                      }}
+                      className={`h-9 rounded-xl text-xs font-bold border transition-all ${
+                        prefs.defaultSets === n
+                          ? "bg-gradient-to-r from-indigo-500 to-violet-600 text-white border-transparent shadow-sm shadow-indigo-500/25"
+                          : "bg-slate-100 dark:bg-neutral-800 text-slate-600 dark:text-neutral-300 border-slate-200 dark:border-neutral-700"
+                      }`}
+                    >
+                      {n}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div className="space-y-2">
+              <button
+                type="button"
+                onClick={() => setShowTestIntervalPicker((v) => !v)}
+                className="w-full flex items-center justify-between py-0.5 text-left"
+              >
+                <span className="text-xs font-medium text-slate-700 dark:text-neutral-300">
+                  Testwoche-Intervall
+                </span>
+                <span className="inline-flex items-center justify-center gap-1 h-9 px-3.5 rounded-xl text-xs font-bold bg-gradient-to-r from-indigo-500 to-violet-600 text-white shadow-sm shadow-indigo-500/25">
+                  {prefs.testReminderDays === 0 ? "Aus" : `${prefs.testReminderDays}d`}
+                  <ChevronDown
+                    size={13}
+                    className={`transition-transform ${showTestIntervalPicker ? "rotate-180" : ""}`}
+                  />
+                </span>
+              </button>
+              {showTestIntervalPicker && (
+                <div className="grid grid-cols-3 gap-1.5">
+                  {[
+                    { label: "30d", val: 30 },
+                    { label: "60d", val: 60 },
+                    { label: "Aus", val: 0 },
+                  ].map((opt) => (
+                    <button
+                      key={opt.val}
+                      type="button"
+                      onClick={() => {
+                        updatePref("testReminderDays", opt.val);
+                        setShowTestIntervalPicker(false);
+                      }}
+                      className={`h-9 rounded-xl text-xs font-bold border transition-all ${
+                        prefs.testReminderDays === opt.val
+                          ? "bg-gradient-to-r from-indigo-500 to-violet-600 text-white border-transparent shadow-sm shadow-indigo-500/25"
+                          : "bg-slate-100 dark:bg-neutral-800 text-slate-600 dark:text-neutral-300 border-slate-200 dark:border-neutral-700"
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          </CardBody>
+        </Card>
+
+        {/* Erscheinungsbild */}
+        <Card className="bg-white/85 dark:bg-neutral-900/85 border border-slate-200/80 dark:border-neutral-800 shadow-sm">
+          <CardBody className="p-4 flex flex-row items-center justify-between">
+            <div className="flex items-center gap-2.5">
+              <div className="p-2 rounded-xl bg-cyan-500/15 text-cyan-500">
+                <Palette size={17} />
+              </div>
+              <div>
+                <h2 className="text-sm font-bold text-slate-900 dark:text-white">
+                  Dark Mode
+                </h2>
+                <p className="text-xs text-slate-500 dark:text-neutral-400">
+                  Dunkles Design für Gym & Abend
+                </p>
+              </div>
+            </div>
             <Switch
               isSelected={theme === "dark"}
               onValueChange={(isDark) => setTheme(isDark ? "dark" : "light")}
-              color="primary"
+              color="secondary"
               startContent={<Sun size={14} />}
               endContent={<Moon size={14} />}
             />
-          </div>
-          <div>
-            <p className="text-sm mb-2">Accent-Farbe</p>
-            <Select
-              selectedKeys={[accentColor]}
-              onChange={(e) => setAccentColor(e.target.value)}
-              className="max-w-xs"
-            >
-              {["sky", "violet", "rose", "emerald", "amber", "blue", "neutral"].map((c) => (
-                <SelectItem key={c}>{c}</SelectItem>
-              ))}
-            </Select>
-          </div>
+          </CardBody>
         </Card>
 
-        {/* 🧭 Sortierung */}
-        <Card className="p-4 bg-content1">
-          <h2 className="text-lg font-semibold mb-4 flex items-center gap-2">
-            <Settings size={18} /> Sortierung
-          </h2>
-          <Select
-            selectedKeys={[sortMode]}
-            onChange={(e) => setSortMode(e.target.value)}
-            className="max-w-xs"
-          >
-            <SelectItem key="default">Standard</SelectItem>
-            <SelectItem key="progress">Nach Fortschritt</SelectItem>
-            <SelectItem key="done-bottom">Erledigte unten</SelectItem>
-            <SelectItem key="hide-completed">Abgeschlossene ausblenden</SelectItem>
-          </Select>
-        </Card>
-
-        {/* ⚙️ Allgemein */}
-        <Card className="p-4 bg-content1">
-          <h2 className="text-lg font-semibold mb-4">Allgemein</h2>
-          <div className="grid sm:grid-cols-2 gap-4">
-            <Input
-              type="time"
-              label="Der Tag beginnt um"
-              value={dayStart}
-              onChange={(e) => setDayStart(e.target.value)}
-            />
-            <Select
-              label="Die Woche beginnt am"
-              selectedKeys={[weekStart]}
-              onChange={(e) => setWeekStart(e.target.value)}
-            >
-              <SelectItem key="monday">Montag</SelectItem>
-              <SelectItem key="sunday">Sonntag</SelectItem>
-            </Select>
-          </div>
-        </Card>
-
-        {/* 🔄 Sync & Export */}
-        <Card className="p-4 bg-content1">
-          <h2 className="text-lg font-semibold mb-4 flex items-center gap-2">
-            <Database size={18} /> Sync & Export
-          </h2>
-          <div className="flex flex-wrap gap-3">
-            <Button color="primary" className={`bg-${accentColor}-400`} onPress={handleExport}>Exportieren</Button>
-            <Button color="danger" variant="flat" onPress={handleDeleteAll}>
-              Alle Daten löschen
-            </Button>
-          </div>
-        </Card>
-
-        {/* 🆘 Hilfe & Support */}
-        <Card className="p-4 bg-content1">
-          <h2 className="text-lg font-semibold mb-4 flex items-center gap-2">
-            <HelpCircle size={18} /> Hilfe & Support
-          </h2>
-          <Button
-            color="primary"
-            variant="flat"
-            startContent={<Mail size={16} />}
-            onPress={() => (window.location.href = "mailto:support@readflow.app")}
-          >
-            Kontaktformular öffnen
-          </Button>
-        </Card>
-
-        {/* 🧩 Gruppen (bestehender Teil bleibt unverändert) */}
-        <section>
-          <Divider className="my-10" />
-          <div className="flex items-center justify-between mb-4">
-            <h2 className="text-xl font-semibold">Gruppen</h2>
-            <Button
-              color="primary"
-              className={`bg-${accentColor}-400`}
-              startContent={<Plus size={16} />}
-              onPress={() => { setEditGroup(null); setShowModal(true); }}
-            >
-              Neue Gruppe
-            </Button>
-          </div>
-
-          <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
-            <SortableContext items={groups.map((g) => String(g.id))} strategy={verticalListSortingStrategy}>
-              <div className="grid gap-3">
-                {groups.map((g) => (
-                  <SortableGroup
-                    key={g.id}
-                    group={g}
-                    onEdit={(grp) => { setEditGroup(grp); setShowModal(true); }}
-                    onDelete={deleteGroup}
-                  />
-                ))}
+        {/* Daten & Backup */}
+        <Card className="bg-white/85 dark:bg-neutral-900/85 border border-slate-200/80 dark:border-neutral-800 shadow-sm">
+          <CardBody className="p-4 space-y-3">
+            <div className="flex items-center gap-2.5">
+              <div className="p-2 rounded-xl bg-sky-500/15 text-sky-500">
+                <Database size={17} />
               </div>
-            </SortableContext>
-          </DndContext>
+              <div>
+                <h2 className="text-sm font-bold text-slate-900 dark:text-white">
+                  Daten & Backup
+                </h2>
+                <p className="text-xs text-slate-500 dark:text-neutral-400">
+                  {sessions?.length || 0} Einheiten · {testDays?.length || 0} Testtage
+                </p>
+              </div>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <Button
+                size="sm"
+                variant="flat"
+                className="bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 font-semibold"
+                startContent={<Download size={14} />}
+                onPress={handleExport}
+              >
+                Export (JSON)
+              </Button>
+              <Button
+                size="sm"
+                variant="flat"
+                startContent={<Upload size={14} />}
+                onPress={() => fileInputRef.current?.click()}
+              >
+                Import
+              </Button>
+              <Button
+                size="sm"
+                color="danger"
+                variant="flat"
+                onPress={handleClearCache}
+              >
+                Cache leeren
+              </Button>
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="application/json"
+                className="hidden"
+                onChange={handleImport}
+              />
+            </div>
+          </CardBody>
+        </Card>
 
-          {groups.length === 0 && (
-            <p className="text-sm opacity-70 italic">Noch keine Gruppen vorhanden.</p>
-          )}
-        </section>
+        {/* Account & Logout */}
+        <Card className="bg-white/85 dark:bg-neutral-900/85 border border-slate-200/80 dark:border-neutral-800 shadow-sm">
+          <CardBody className="p-4 flex flex-row items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="p-2 rounded-xl bg-slate-200/70 dark:bg-neutral-800 text-slate-600 dark:text-neutral-300 shrink-0">
+                <User size={17} />
+              </div>
+              <div className="min-w-0">
+                <div className="text-sm font-bold text-slate-900 dark:text-white truncate">
+                  {user?.email || "Angemeldet"}
+                </div>
+                <div className="text-xs text-slate-500 dark:text-neutral-400">
+                  Account
+                </div>
+              </div>
+            </div>
 
-        {/* 🚪 Logout */}
-        <section className="pt-8 border-t border-default-200">
-          <Button
-            color="danger"
-            variant="flat"
-            fullWidth
-            startContent={<LogOut size={18} />}
-            onPress={handleLogout}
-          >
-            Logout
-          </Button>
-        </section>
-
-        {/* 🟣 Modal für Gruppen */}
-        <Modal isOpen={showModal} onOpenChange={setShowModal}>
-          <ModalContent>
-            {(onClose) => {
-              let name = editGroup?.name || "";
-              let color = editGroup?.color || "blue";
-              const save = () => {
-                if (!name.trim()) return toast.error("Bitte Namen eingeben");
-                saveGroup({ id: editGroup?.id, name, color });
-                onClose();
-              };
-              return (
-                <>
-                  <ModalHeader>{editGroup ? "Gruppe bearbeiten" : "Neue Gruppe"}</ModalHeader>
-                  <ModalBody className="space-y-4">
-                    <Input
-                      label="Gruppenname"
-                      defaultValue={name}
-                      onChange={(e) => (name = e.target.value)}
-                      autoFocus
-                    />
-                    <div className="space-y-2">
-                      <p className="text-sm opacity-70">Farbe</p>
-                      <div className="grid grid-cols-8 gap-2">
-                        {["sky", "violet", "rose", "emerald", "amber", "blue", "neutral"].map((c) => (
-                          <button
-                            key={c}
-                            type="button"
-                            onClick={() => (color = c)}
-                            className={`w-7 h-7 rounded-full border transition-all ${
-                              color === c
-                                ? "ring-2 ring-offset-2 ring-primary border-primary"
-                                : "border-default-300 hover:scale-110"
-                            } bg-${c}-500`}
-                          />
-                        ))}
-                      </div>
-                    </div>
-                  </ModalBody>
-                  <ModalFooter>
-                    <Button variant="bordered" onPress={onClose}>
-                      Abbrechen
-                    </Button>
-                    <Button color="primary" onPress={save}>
-                      Speichern
-                    </Button>
-                  </ModalFooter>
-                </>
-              );
-            }}
-          </ModalContent>
-        </Modal>
-
+            <Button
+              color="danger"
+              variant="flat"
+              size="sm"
+              startContent={<LogOut size={15} />}
+              onPress={handleLogout}
+              className="shrink-0"
+            >
+              Logout
+            </Button>
+          </CardBody>
+        </Card>
       </main>
-    </div>
-  );
-}
 
-/* ---------- SortableGroup ---------- */
-function SortableGroup({ group, onEdit, onDelete }) {
-  const { attributes, listeners, setNodeRef, transform, transition } = useSortable({
-    id: String(group.id),
-  });
-  const style = { transform: CSS.Transform.toString(transform), transition };
-  return (
-    <div
-      ref={setNodeRef}
-      style={style}
-      className="flex items-center justify-between border border-default-200 rounded-xl p-4 bg-content1 hover:shadow-sm transition"
-    >
-      <div className="flex items-center gap-3">
-        <GripVertical {...attributes} {...listeners} className="text-default-400 cursor-grab" />
-        <div className={`h-5 w-5 rounded-full border bg-${group.color}-500`} />
-        <span className="font-medium">{group.name}</span>
-      </div>
-      <div className="flex gap-2">
-        <Button isIconOnly variant="light" color="default" onPress={() => onEdit(group)}>
-          <Pencil size={16} />
-        </Button>
-        <Button isIconOnly color="danger" variant="light" onPress={() => onDelete(group.id)}>
-          <Trash2 size={16} />
-        </Button>
-      </div>
+      <BottomNav onQuickLog={() => setShowQuickLog(true)} />
+
+      <HabitIntensityModal
+        isOpen={showQuickLog}
+        habit={null}
+        onClose={() => setShowQuickLog(false)}
+      />
+
+      {/* Modal-Layer für Routine-Gruppe anlegen / bearbeiten */}
+      <Modal
+        isOpen={showGroupModal}
+        onOpenChange={setShowGroupModal}
+        placement="bottom-center"
+        backdrop="blur"
+        className="max-w-full sm:max-w-md m-0 sm:m-auto"
+      >
+        <ModalContent className="bg-white dark:bg-neutral-900 border border-slate-200 dark:border-neutral-800 rounded-t-3xl sm:rounded-2xl">
+          {(closeModal) => (
+            <>
+              <ModalHeader className="text-base font-bold text-slate-900 dark:text-white px-4 pt-4 pb-2">
+                {groupModalDraft.id ? "Gruppe bearbeiten" : "Neue Gruppe"}
+              </ModalHeader>
+              <ModalBody className="space-y-4 px-4 pt-1">
+                <Input
+                  label="Gruppenname"
+                  placeholder="z. B. Cardio, Mobility"
+                  value={groupModalDraft.name}
+                  onValueChange={(v) =>
+                    setGroupModalDraft((d) => ({ ...d, name: v }))
+                  }
+                  variant="bordered"
+                  size="sm"
+                  autoFocus
+                />
+                <div className="space-y-1.5">
+                  <span className="text-xs font-medium text-slate-500 dark:text-neutral-400">
+                    Farbe
+                  </span>
+                  <div className="flex items-center gap-2.5">
+                    {["#6366f1", "#8b5cf6", "#0ea5e9", "#10b981", "#f59e0b", "#f43f5e"].map((col) => (
+                      <button
+                        key={col}
+                        type="button"
+                        aria-label={`Farbe ${col}`}
+                        onClick={() =>
+                          setGroupModalDraft((d) => ({ ...d, color: col }))
+                        }
+                        className={`w-7 h-7 rounded-full transition-transform ${
+                          groupModalDraft.color === col
+                            ? "scale-115 ring-2 ring-offset-2 ring-slate-400 dark:ring-offset-neutral-900"
+                            : "opacity-75 hover:opacity-100"
+                        }`}
+                        style={{ backgroundColor: col }}
+                      />
+                    ))}
+                  </div>
+                </div>
+              </ModalBody>
+              <ModalFooter className="flex items-center justify-end gap-2 px-4 pb-5">
+                <Button variant="light" onPress={closeModal}>
+                  Abbrechen
+                </Button>
+                <Button
+                  className="bg-gradient-to-r from-indigo-500 to-violet-600 text-white font-semibold"
+                  onPress={() => {
+                    if (!groupModalDraft.name.trim()) return;
+                    saveGroup(groupModalDraft);
+                    closeModal();
+                  }}
+                >
+                  {groupModalDraft.id ? "Speichern" : "Anlegen"}
+                </Button>
+              </ModalFooter>
+            </>
+          )}
+        </ModalContent>
+      </Modal>
     </div>
   );
 }

@@ -39,7 +39,7 @@ export function getLinkedGroup(habit, allHabits) {
 
 export function isAnyOfGroupDone(groupIds, allHabits, activeDate, completions) {
   for (const id of groupIds) {
-    const h = allHabits.find((x) => x.id === id);
+    const h = allHabits.find((x) => String(x.id) === String(id));
     if (!h) continue;
     const cnt = periodCount(h, activeDate, completions);
     const lim = limitFor(h);

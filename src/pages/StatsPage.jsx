@@ -1,70 +1,2047 @@
-import React, { useEffect, useMemo, useState } from "react";
-import { Button, Card, CardBody } from "@nextui-org/react";
-import { useNavigate } from "react-router-dom";
-import { ArrowLeft } from "lucide-react";
-import HeaderBar from "../components/layout/HeaderBar";
-import { addDays, toISO, api } from "../components";
+// src/pages/StatsPage.jsx
+import React, { useContext, useMemo, useState } from "react";
+import {
+  Button,
+  Card,
+  CardBody,
+  Chip,
+  Dropdown,
+  DropdownTrigger,
+  DropdownMenu,
+  DropdownItem,
+} from "@nextui-org/react";
+import * as Icons from "lucide-react";
+import {
+  Flame,
+  Clock,
+  Activity,
+  Route,
+  Trash2,
+  Trophy,
+  Sparkles,
+  TrendingUp,
+  ChevronDown,
+  Scale,
+} from "lucide-react";
+import { toast } from "react-hot-toast";
+import BottomNav from "../components/layout/BottomNav";
+import Background from "../components/ui/Background";
+import HabitIntensityModal from "../components/habits/HabitIntensityModal";
+import TestDayModal from "../components/gym/TestDayModal";
+import { AppContext } from "../context/AppContext";
+import { addDays, toISO } from "../components";
+import {
+  DISCIPLINE_LIST,
+  getDisciplineMeta,
+  formatPace,
+  formatSwimPace,
+  formatExerciseSummary,
+  inferDiscipline,
+} from "@/utils/trainingConfig";
+import { GYM_SPLITS } from "@/utils/gymSplits";
 
+const RANGES = [
+  { key: "7", label: "7T", days: 7 },
+  { key: "30", label: "30T", days: 30 },
+  { key: "90", label: "90T", days: 90 },
+  { key: "all", label: "Alle", days: null },
+];
 
-export default function StatsPage() {
-  const navigate = useNavigate();
-  const [habits, setHabits] = useState([]);
-  const [completions, setCompletions] = useState({});
+function ProgressionChart({
+  points,
+  gradId,
+  trendStatus = "flat",
+  formatVal = (v) => v,
+  emptyText = "Ab 2 Einträgen erscheint hier der Verlaufs-Graph.",
+}) {
+  if (!points || points.length < 2) {
+    return (
+      <p className="text-[11px] text-slate-500 dark:text-neutral-400">
+        {emptyText}
+      </p>
+    );
+  }
 
-  useEffect(()=>{ (async ()=>{
-    const hs=await api("/habits"); if(!hs) return;
-    setHabits(hs);
-    const map={};
-    for(const h of hs){
-      const rows=await api(`/habits/${h.id}/completions`);
-      map[h.id]=Object.fromEntries((rows||[]).map(r=>[toISO(new Date(r.date)), Number(r.count||0)]));
-    }
-    setCompletions(map);
-  })(); }, []);
-
-  const week = useMemo(()=>{
-    const s=new Date(); s.setDate(s.getDate()-((s.getDay()+6)%7));
-    return Array.from({length:7},(_,i)=>toISO(addDays(s,i)));
-  }, []);
-
-  const totals = useMemo(()=>{
-    let target=0, achieved=0;
-    for(const h of habits){
-      const t=h.times_per_week || (h.frequency==="täglich"?7:0);
-      target+=t;
-      const by=completions[h.id]||{};
-      achieved+=week.reduce((a,iso)=> a+(by[iso]>0?1:0), 0);
-    }
-    const pct=target?Math.round((achieved/target)*100):0;
-    return { target, achieved, pct };
-  }, [habits,completions,week]);
+  const pts = points.slice(-10);
+  const vals = pts.map((p) => Number(p.value || 0));
+  const minV = Math.min(...vals);
+  const maxV = Math.max(...vals);
+  const span = maxV - minV || 1;
+  const w = 280;
+  const h = 78;
+  const padX = 16;
+  const padY = 16;
+  const coords = pts.map((p, i) => {
+    const x =
+      pts.length === 1 ? w / 2 : padX + (i / (pts.length - 1)) * (w - padX * 2);
+    const y = h - padY - ((Number(p.value || 0) - minV) / span) * (h - padY * 2);
+    return { x, y, ...p };
+  });
+  const linePoints = coords.map((c) => `${c.x},${c.y}`).join(" ");
+  const areaPoints = `${coords[0].x},${h} ${linePoints} ${coords[coords.length - 1].x},${h}`;
+  const strokeColor =
+    trendStatus === "up"
+      ? "#10b981"
+      : trendStatus === "down"
+      ? "#f43f5e"
+      : "#6366f1";
 
   return (
-    <div className="min-h-screen">
-      <HeaderBar
-        left={
-
-          <div className="flex items-center gap-2">
-            <Button
-              size="lg"
-              variant="light"
-              color="default"
-              radius="full"
-              isIconOnly
-              onPress={() => navigate("/")}
+    <div className="space-y-1">
+      <svg viewBox={`0 0 ${w} ${h}`} className="w-full h-24 overflow-visible">
+        <defs>
+          <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor={strokeColor} stopOpacity="0.32" />
+            <stop offset="100%" stopColor={strokeColor} stopOpacity="0" />
+          </linearGradient>
+        </defs>
+        <polygon points={areaPoints} fill={`url(#${gradId})`} />
+        <polyline
+          fill="none"
+          stroke={strokeColor}
+          strokeWidth="2.5"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          points={linePoints}
+        />
+        {coords.map((c, idx) => (
+          <g key={`${c.date || c.label}-${idx}`}>
+            <circle
+              cx={c.x}
+              cy={c.y}
+              r="3.8"
+              fill={strokeColor}
+              className="stroke-white dark:stroke-neutral-900"
+              strokeWidth="1.5"
+            />
+            <text
+              x={c.x}
+              y={c.y - 8}
+              textAnchor="middle"
+              className="fill-slate-600 dark:fill-neutral-300 text-[9px] font-bold"
             >
-              <ArrowLeft size={18} />
-            </Button>
-            <div className="font-semibold">Statistiken</div>
-          </div>
+              {formatVal(c.value, c)}
+            </text>
+          </g>
+        ))}
+      </svg>
+      <div className="flex justify-between text-[10px] text-slate-400 px-1">
+        <span>{pts[0].label || pts[0].date}</span>
+        <span>{pts[pts.length - 1].label || pts[pts.length - 1].date}</span>
+      </div>
+    </div>
+  );
+}
+
+function CarouselSection({ title, children }) {
+  const [activeIdx, setActiveIdx] = useState(0);
+  const [slideDir, setSlideDir] = useState(null);
+  const [dragX, setDragX] = useState(0);
+  const [boxHeight, setBoxHeight] = useState(null);
+  const contentRef = React.useRef(null);
+  const touchStartX = React.useRef(null);
+  const touchStartY = React.useRef(null);
+  const dragLocked = React.useRef(null);
+  const items = React.Children.toArray(children).filter(Boolean);
+  const safeIdx = Math.min(activeIdx, Math.max(0, items.length - 1));
+
+  React.useLayoutEffect(() => {
+    const el = contentRef.current;
+    if (!el) return;
+    const measure = () => setBoxHeight(el.offsetHeight);
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [safeIdx, items.length]);
+
+  if (items.length === 0) return null;
+
+  const goTo = (nextIdx) => {
+    if (nextIdx === safeIdx) return;
+    setSlideDir(nextIdx > safeIdx ? "next" : "prev");
+    setActiveIdx(nextIdx);
+  };
+
+  const handleTouchStart = (e) => {
+    if (e.target.closest(".overflow-x-auto")) {
+      touchStartX.current = null;
+      return;
+    }
+    touchStartX.current = e.touches[0].clientX;
+    touchStartY.current = e.touches[0].clientY;
+    dragLocked.current = null;
+  };
+
+  const handleTouchMove = (e) => {
+    if (touchStartX.current === null || touchStartY.current === null) return;
+    const dx = e.touches[0].clientX - touchStartX.current;
+    const dy = e.touches[0].clientY - touchStartY.current;
+    if (dragLocked.current === null && (Math.abs(dx) > 8 || Math.abs(dy) > 8)) {
+      dragLocked.current = Math.abs(dx) > Math.abs(dy);
+    }
+    if (dragLocked.current !== true) return;
+    const atEdge = (safeIdx === 0 && dx > 0) || (safeIdx === items.length - 1 && dx < 0);
+    const damped = atEdge ? dx * 0.22 : dx * 0.55;
+    setDragX(Math.max(-90, Math.min(90, damped)));
+  };
+
+  const handleTouchEnd = (e) => {
+    if (touchStartX.current === null || touchStartY.current === null) return;
+    const dx = e.changedTouches[0].clientX - touchStartX.current;
+    const wasHorizontal = dragLocked.current === true;
+    touchStartX.current = null;
+    touchStartY.current = null;
+    dragLocked.current = null;
+    setDragX(0);
+    if (wasHorizontal && Math.abs(dx) > 45) {
+      if (dx < 0 && safeIdx < items.length - 1) goTo(safeIdx + 1);
+      else if (dx > 0 && safeIdx > 0) goTo(safeIdx - 1);
+    }
+  };
+
+  return (
+    <section className="space-y-2 overflow-x-hidden">
+      <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-neutral-400 px-0.5">
+        {title}
+      </h2>
+      <div
+        style={boxHeight != null ? { height: `${boxHeight}px` } : undefined}
+        className="overflow-hidden transition-[height] duration-300 ease-out"
+        onTouchStart={items.length > 1 ? handleTouchStart : undefined}
+        onTouchMove={items.length > 1 ? handleTouchMove : undefined}
+        onTouchEnd={items.length > 1 ? handleTouchEnd : undefined}
+        onTouchCancel={items.length > 1 ? handleTouchEnd : undefined}
+      >
+        <div
+          ref={contentRef}
+          key={safeIdx}
+          style={{
+            transform: dragX !== 0 ? `translateX(${dragX}px)` : undefined,
+            opacity: dragX !== 0 ? Math.max(0.72, 1 - Math.abs(dragX) / 280) : undefined,
+            transition: dragX === 0 ? "transform 220ms cubic-bezier(0.22, 1, 0.36, 1), opacity 220ms ease" : "none",
+          }}
+          className={
+            slideDir === "next"
+              ? "animate-slide-in-right"
+              : slideDir === "prev"
+              ? "animate-slide-in-left"
+              : ""
+          }
+        >
+          {items[safeIdx]}
+        </div>
+      </div>
+      {items.length > 1 && (
+        <div className="flex items-center justify-center gap-1.5 pt-0.5">
+          {items.map((_, i) => (
+            <button
+              key={i}
+              type="button"
+              aria-label={`Kachel ${i + 1}`}
+              onClick={() => goTo(i)}
+              className={`h-1.5 rounded-full transition-all ${
+                i === safeIdx
+                  ? "w-4 bg-indigo-500"
+                  : "w-1.5 bg-slate-300 dark:bg-neutral-700"
+              }`}
+            />
+          ))}
+        </div>
+      )}
+    </section>
+  );
+}
+
+export default function StatsPage() {
+  const {
+    habits,
+    completions,
+    sessions,
+    activeSession,
+    deleteSession,
+    trainingStreak,
+    detailedStreaks,
+    gymConfig,
+    testDays,
+    bodyWeights,
+    logBodyWeight,
+  } = useContext(AppContext);
+
+  const [rangeKey, setRangeKey] = useState("30");
+  const [disciplineFilter, setDisciplineFilter] = useState("all");
+  const [selectedExercise, setSelectedExercise] = useState(null);
+  const [selectedSplitFocus, setSelectedSplitFocus] = useState(null);
+  const [runMetric, setRunMetric] = useState("distance");
+  const [overallMetric, setOverallMetric] = useState("count");
+  const [weightInput, setWeightInput] = useState("");
+  const [selectedTestExercise, setSelectedTestExercise] = useState(null);
+  const [showQuickLog, setShowQuickLog] = useState(false);
+  const [showTestModal, setShowTestModal] = useState(false);
+
+  const today = useMemo(() => {
+    const d = new Date();
+    d.setHours(0, 0, 0, 0);
+    return d;
+  }, []);
+
+  const cutoffISO = useMemo(() => {
+    const r = RANGES.find((x) => x.key === rangeKey);
+    if (!r?.days) return null;
+    return toISO(addDays(today, -(r.days - 1)));
+  }, [rangeKey, today]);
+
+  const filteredSessions = useMemo(() => {
+    return (sessions || [])
+      .filter((s) => (!cutoffISO ? true : s.date >= cutoffISO))
+      .filter((s) =>
+        disciplineFilter === "all" ? true : s.discipline === disciplineFilter
+      )
+      .sort((a, b) => (a.date < b.date ? 1 : -1));
+  }, [sessions, cutoffISO, disciplineFilter]);
+
+  const weeksInRange = useMemo(() => {
+    const r = RANGES.find((x) => x.key === rangeKey);
+    if (r?.days) return Math.max(1, r.days / 7);
+    if (!filteredSessions.length) return 1;
+    const oldest = filteredSessions[filteredSessions.length - 1]?.date;
+    if (!oldest) return 1;
+    const diffDays = Math.max(
+      1,
+      Math.round((today - new Date(`${oldest}T00:00:00`)) / 86400000) + 1
+    );
+    return Math.max(1, diffDays / 7);
+  }, [rangeKey, filteredSessions, today]);
+
+  const completionStats = useMemo(() => {
+    let count = 0;
+    const byDate = {};
+    for (const h of habits) {
+      const disc = inferDiscipline(h);
+      if (disciplineFilter !== "all" && disc !== disciplineFilter) continue;
+      const map = completions?.[h.id] || {};
+      for (const [iso, val] of Object.entries(map)) {
+        if (Number(val) <= 0) continue;
+        if (cutoffISO && iso < cutoffISO) continue;
+        count += Number(val);
+        byDate[iso] = (byDate[iso] || 0) + Number(val);
+      }
+    }
+    return { count, byDate };
+  }, [habits, completions, cutoffISO, disciplineFilter]);
+
+  const kpis = useMemo(() => {
+    const totalSessions = Math.max(filteredSessions.length, completionStats.count);
+    const totalMinutes = filteredSessions.reduce(
+      (sum, s) => sum + Number(s.duration || 0),
+      0
+    );
+    const runKm = filteredSessions
+      .filter((s) => s.discipline === "running")
+      .reduce((sum, s) => sum + Number(s.distance || 0), 0);
+    const swimM = filteredSessions
+      .filter((s) => s.discipline === "swimming")
+      .reduce((sum, s) => sum + Number(s.distance || 0), 0);
+
+    return { totalSessions, totalMinutes, runKm, swimM };
+  }, [filteredSessions, completionStats]);
+
+  // Exercise aggregation (only exercises actually logged)
+  const exerciseStats = useMemo(() => {
+    const map = new Map();
+    for (const s of filteredSessions) {
+      for (const ex of s.exercises || []) {
+        if (!ex?.name) continue;
+        const key = ex.name.trim().toLowerCase();
+        if (!map.has(key)) {
+          map.set(key, {
+            name: ex.name.trim(),
+            totalReps: 0,
+            maxWeight: null,
+            sessionsCount: 0,
+            history: [],
+          });
         }
+        const entry = map.get(key);
+        const list = Array.isArray(ex.setList) && ex.setList.length > 0 ? ex.setList : null;
+        let sessionReps = 0;
+        let sessionMaxW = null;
+        if (list) {
+          for (const st of list) {
+            sessionReps += Number(st.reps || 0);
+            const w = st.weight !== null && st.weight !== "" && st.weight !== undefined ? Number(st.weight) : null;
+            if (w !== null && !Number.isNaN(w) && w > 0 && (sessionMaxW === null || w > sessionMaxW)) {
+              sessionMaxW = w;
+            }
+          }
+        } else {
+          const sets = Number(ex.sets || 0);
+          const reps = Number(ex.reps || 0);
+          sessionReps = sets > 0 && reps > 0 ? sets * reps : reps;
+          const w = ex.weight !== null && ex.weight !== "" && ex.weight !== undefined ? Number(ex.weight) : null;
+          if (w !== null && !Number.isNaN(w) && w > 0) sessionMaxW = w;
+        }
+
+        entry.totalReps += sessionReps;
+        if (sessionMaxW !== null && (entry.maxWeight === null || sessionMaxW > entry.maxWeight)) {
+          entry.maxWeight = sessionMaxW;
+        }
+        entry.sessionsCount += 1;
+        entry.history.push({
+          date: s.date,
+          summary: formatExerciseSummary(ex),
+          sessionReps,
+          maxWeight: sessionMaxW,
+        });
+      }
+    }
+
+    return Array.from(map.values())
+      .map((item) => {
+        const hasWeight = item.history.some((h) => h.maxWeight !== null);
+        const points = [...item.history]
+          .sort((a, b) => (a.date > b.date ? 1 : a.date < b.date ? -1 : 0))
+          .filter((h) => (hasWeight ? h.maxWeight !== null : h.sessionReps > 0))
+          .map((h) => ({
+            date: h.date,
+            value: hasWeight ? h.maxWeight : h.sessionReps,
+            unit: hasWeight ? "kg" : "Wdh",
+          }));
+
+        const latest = points[points.length - 1] || null;
+        const first = points[0] || null;
+        const prev = points.length >= 2 ? points[points.length - 2] : null;
+        const deltaTotal =
+          points.length >= 2
+            ? Number((latest.value - first.value).toFixed(1))
+            : null;
+        const deltaLast = prev
+          ? Number((latest.value - prev.value).toFixed(1))
+          : null;
+
+        let trendStatus = "single";
+        if (points.length >= 2) {
+          if (deltaTotal > 0 || (deltaTotal === 0 && deltaLast > 0)) {
+            trendStatus = "up";
+          } else if (deltaTotal < 0) {
+            trendStatus = "down";
+          } else {
+            trendStatus = "flat";
+          }
+        }
+
+        return {
+          ...item,
+          avgRepsPerWeek: Math.round(item.totalReps / weeksInRange),
+          points,
+          latest,
+          deltaTotal,
+          deltaLast,
+          trendStatus,
+        };
+      })
+      .sort((a, b) => b.totalReps - a.totalReps);
+  }, [filteredSessions, weeksInRange]);
+
+  // Dedicated breakdown for Free-training exercises (Liegestütze, Sit-Ups, Klimmzüge, ...)
+  const freeExerciseStats = useMemo(() => {
+    const map = new Map();
+    for (const s of filteredSessions) {
+      if (s.discipline !== "free") continue;
+      for (const ex of s.exercises || []) {
+        if (!ex?.name) continue;
+        const key = ex.name.trim().toLowerCase();
+        if (!map.has(key)) {
+          map.set(key, {
+            name: ex.name.trim(),
+            totalReps: 0,
+            bestSessionReps: 0,
+            sessionsCount: 0,
+          });
+        }
+        const entry = map.get(key);
+        const list =
+          Array.isArray(ex.setList) && ex.setList.length > 0 ? ex.setList : null;
+        const sessionReps = list
+          ? list.reduce((sum, st) => sum + Number(st.reps || 0), 0)
+          : Number(ex.sets || 1) * Number(ex.reps || 0);
+
+        entry.totalReps += sessionReps;
+        if (sessionReps > entry.bestSessionReps) {
+          entry.bestSessionReps = sessionReps;
+        }
+        entry.sessionsCount += 1;
+      }
+    }
+
+    return Array.from(map.values())
+      .map((item) => ({
+        ...item,
+        avgPerWeek: Math.round(item.totalReps / weeksInRange),
+      }))
+      .sort((a, b) => b.totalReps - a.totalReps);
+  }, [filteredSessions, weeksInRange]);
+
+  const activeExerciseDetail = useMemo(() => {
+    if (!exerciseStats.length) return null;
+    if (selectedExercise) {
+      const found = exerciseStats.find((e) => e.name === selectedExercise);
+      if (found) return found;
+    }
+    return exerciseStats[0];
+  }, [exerciseStats, selectedExercise]);
+
+  // Gesamt-Trend passend zum gewählten Zeitraum-Filter (7T, 30T, 90T, Alle)
+  const overallTrend = useMemo(() => {
+    const buckets = [];
+    const rangeLabel = RANGES.find((r) => r.key === rangeKey)?.label || "30T";
+
+    if (rangeKey === "7") {
+      for (let d = 6; d >= 0; d--) {
+        const dt = addDays(today, -d);
+        const iso = toISO(dt);
+        const label = `${dt.getDate()}.${dt.getMonth() + 1}.`;
+        const inDay = filteredSessions.filter((s) => s.date === iso);
+        const minutes = inDay.reduce((sum, s) => sum + Number(s.duration || 0), 0);
+        buckets.push({ date: iso, label, count: inDay.length, minutes });
+      }
+    } else {
+      const numWeeks =
+        rangeKey === "30"
+          ? 4
+          : rangeKey === "90"
+          ? 12
+          : Math.min(24, Math.max(4, Math.ceil(weeksInRange)));
+      const currentMonday = new Date(today);
+      currentMonday.setDate(currentMonday.getDate() - ((currentMonday.getDay() + 6) % 7));
+
+      for (let w = numWeeks - 1; w >= 0; w--) {
+        const start = addDays(currentMonday, -w * 7);
+        const end = addDays(start, 6);
+        const startISO = toISO(start);
+        const endISO = toISO(end);
+        const label = `${start.getDate()}.${start.getMonth() + 1}.`;
+        const inWeek = filteredSessions.filter(
+          (s) => s.date >= startISO && s.date <= endISO
+        );
+        const minutes = inWeek.reduce((sum, s) => sum + Number(s.duration || 0), 0);
+        buckets.push({ date: startISO, label, count: inWeek.length, minutes });
+      }
+    }
+
+    const mid = Math.floor(buckets.length / 2);
+    const firstHalf = buckets.slice(0, mid);
+    const secondHalf = buckets.slice(mid);
+    const prevCount = firstHalf.reduce((s, w) => s + w.count, 0);
+    const lastCount = secondHalf.reduce((s, w) => s + w.count, 0);
+    const prevMin = firstHalf.reduce((s, w) => s + w.minutes, 0);
+    const lastMin = secondHalf.reduce((s, w) => s + w.minutes, 0);
+
+    const deltaCount = lastCount - prevCount;
+    const deltaMin = lastMin - prevMin;
+    const hasMinutes = buckets.some((w) => w.minutes > 0);
+    const activeVal = overallMetric === "minutes" && hasMinutes ? deltaMin : deltaCount;
+    const trendStatus =
+      lastCount + prevCount < 2
+        ? "single"
+        : activeVal > 0
+        ? "up"
+        : activeVal < 0
+        ? "down"
+        : "flat";
+
+    const periodLabels =
+      rangeKey === "7"
+        ? { recent: "Letzte 4 Tage", earlier: "Erste 3 Tage" }
+        : rangeKey === "30"
+        ? { recent: "Letzte 2 Wo.", earlier: "Vorherige 2 Wo." }
+        : rangeKey === "90"
+        ? { recent: "Letzte 6 Wo.", earlier: "Vorherige 6 Wo." }
+        : { recent: "2. Hälfte", earlier: "1. Hälfte" };
+
+    return {
+      weeks: buckets,
+      rangeLabel,
+      periodLabels,
+      lastCount,
+      prevCount,
+      deltaCount,
+      lastMin,
+      prevMin,
+      deltaMin,
+      hasMinutes,
+      trendStatus,
+      points: buckets.map((w) => ({
+        date: w.date,
+        label: w.label,
+        value: overallMetric === "minutes" && hasMinutes ? w.minutes : w.count,
+      })),
+    };
+  }, [filteredSessions, rangeKey, weeksInRange, today, overallMetric]);
+
+  // Gym Split-Tage Verlauf (Volumen / Wdh / Dauer pro Split-Tag)
+  const splitStats = useMemo(() => {
+    const map = new Map();
+    const gymList = [...filteredSessions]
+      .filter((s) => s.discipline === "gym")
+      .sort((a, b) => (a.date > b.date ? 1 : a.date < b.date ? -1 : 0));
+
+    for (const s of gymList) {
+      const focusName = (s.focus || "Gym Allgemein").trim();
+      if (!map.has(focusName)) {
+        map.set(focusName, { focus: focusName, sessions: [] });
+      }
+      let volumeKg = 0;
+      let totalReps = 0;
+      for (const ex of s.exercises || []) {
+        const list =
+          Array.isArray(ex.setList) && ex.setList.length > 0 ? ex.setList : null;
+        if (list) {
+          for (const st of list) {
+            const reps = Number(st.reps || 0);
+            const w = st.weight != null && st.weight !== "" ? Number(st.weight) : 0;
+            totalReps += reps;
+            if (w > 0 && reps > 0) volumeKg += w * reps;
+          }
+        } else {
+          const sets = Number(ex.sets || 1);
+          const reps = Number(ex.reps || 0);
+          const w = ex.weight != null && ex.weight !== "" ? Number(ex.weight) : 0;
+          totalReps += sets * reps;
+          if (w > 0 && reps > 0) volumeKg += w * reps * sets;
+        }
+      }
+      map.get(focusName).sessions.push({
+        date: s.date,
+        volumeKg: Math.round(volumeKg),
+        totalReps,
+        duration: Number(s.duration || 0),
+        exCount: (s.exercises || []).length,
+      });
+    }
+
+    return Array.from(map.values())
+      .map((item) => {
+        const hasVol = item.sessions.some((x) => x.volumeKg > 0);
+        const hasReps = item.sessions.some((x) => x.totalReps > 0);
+        const unit = hasVol ? "kg Vol." : hasReps ? "Wdh" : "min";
+        const points = item.sessions.map((x) => ({
+          date: x.date,
+          value: hasVol ? x.volumeKg : hasReps ? x.totalReps : x.duration,
+          unit,
+        }));
+        const latest = points[points.length - 1] || null;
+        const first = points[0] || null;
+        const deltaTotal =
+          points.length >= 2 ? Math.round(latest.value - first.value) : null;
+        const trendStatus =
+          points.length < 2
+            ? "single"
+            : deltaTotal > 0
+            ? "up"
+            : deltaTotal < 0
+            ? "down"
+            : "flat";
+        const avgDur = item.sessions.length
+          ? Math.round(
+              item.sessions.reduce((s, x) => s + x.duration, 0) / item.sessions.length
+            )
+          : 0;
+
+        return {
+          ...item,
+          unit,
+          points,
+          latest,
+          deltaTotal,
+          trendStatus,
+          avgDur,
+          count: item.sessions.length,
+        };
+      })
+      .sort((a, b) => b.count - a.count);
+  }, [filteredSessions]);
+
+  const activeSplitDetail = useMemo(() => {
+    if (!splitStats.length) return null;
+    if (selectedSplitFocus) {
+      const found = splitStats.find((s) => s.focus === selectedSplitFocus);
+      if (found) return found;
+    }
+    return splitStats[0];
+  }, [splitStats, selectedSplitFocus]);
+
+  // Laufen Verlauf (mehr km, länger, schnellere Pace)
+  const runningStats = useMemo(() => {
+    const runs = [...filteredSessions]
+      .filter((s) => s.discipline === "running")
+      .sort((a, b) => (a.date > b.date ? 1 : a.date < b.date ? -1 : 0))
+      .map((s) => {
+        const km = Number(s.distance || 0);
+        const min = Number(s.duration || 0);
+        const paceMin = km > 0 && min > 0 ? min / km : null;
+        return { date: s.date, km, min, paceMin };
+      });
+
+    if (!runs.length) return null;
+
+    const totalKm = runs.reduce((s, r) => s + r.km, 0);
+    const totalMin = runs.reduce((s, r) => s + r.min, 0);
+    const bestKm = Math.max(...runs.map((r) => r.km));
+    const bestMin = Math.max(...runs.map((r) => r.min));
+    const validPaces = runs.filter((r) => r.paceMin !== null);
+    const bestPaceMin = validPaces.length
+      ? Math.min(...validPaces.map((r) => r.paceMin))
+      : null;
+
+    const distRuns = runs.filter((r) => r.km > 0);
+    const durRuns = runs.filter((r) => r.min > 0);
+
+    const deltaKm =
+      distRuns.length >= 2
+        ? Number((distRuns[distRuns.length - 1].km - distRuns[0].km).toFixed(1))
+        : null;
+    const deltaMin =
+      durRuns.length >= 2
+        ? Math.round(durRuns[durRuns.length - 1].min - durRuns[0].min)
+        : null;
+    const deltaPaceSec =
+      validPaces.length >= 2
+        ? Math.round(
+            (validPaces[validPaces.length - 1].paceMin - validPaces[0].paceMin) * 60
+          )
+        : null;
+
+    let points = [];
+    let trendStatus = "single";
+    let unit = "km";
+    if (runMetric === "distance") {
+      points = distRuns.map((r) => ({ date: r.date, value: r.km }));
+      unit = "km";
+      if (deltaKm !== null) {
+        trendStatus = deltaKm > 0 ? "up" : deltaKm < 0 ? "down" : "flat";
+      }
+    } else if (runMetric === "duration") {
+      points = durRuns.map((r) => ({ date: r.date, value: r.min }));
+      unit = "min";
+      if (deltaMin !== null) {
+        trendStatus = deltaMin > 0 ? "up" : deltaMin < 0 ? "down" : "flat";
+      }
+    } else {
+      points = validPaces.map((r) => ({
+        date: r.date,
+        value: Number(r.paceMin.toFixed(2)),
+      }));
+      unit = "min/km";
+      if (deltaPaceSec !== null) {
+        // Lower pace is faster = improvement ("up")
+        trendStatus = deltaPaceSec < 0 ? "up" : deltaPaceSec > 0 ? "down" : "flat";
+      }
+    }
+
+    return {
+      count: runs.length,
+      totalKm,
+      totalMin,
+      bestKm,
+      bestMin,
+      bestPaceStr: bestPaceMin ? formatPace(1, bestPaceMin) : null,
+      deltaKm,
+      deltaMin,
+      deltaPaceSec,
+      points,
+      trendStatus,
+      unit,
+      hasPace: validPaces.length >= 2,
+    };
+  }, [filteredSessions, runMetric]);
+
+  const insights = useMemo(() => {
+    const avgSessionsPerWeek = (kpis.totalSessions / weeksInRange).toFixed(1);
+    const avgMinutesPerWeek = Math.round(kpis.totalMinutes / weeksInRange);
+
+    const gymSessions = filteredSessions.filter((s) => s.discipline === "gym");
+    const avgGymPerWeek = (gymSessions.length / weeksInRange).toFixed(1);
+    const gymTarget = gymConfig?.daysPerWeek || 4;
+    const gymCompliancePct = Math.min(
+      100,
+      Math.round((Number(avgGymPerWeek) / gymTarget) * 100)
+    );
+
+    return {
+      avgSessionsPerWeek,
+      avgMinutesPerWeek,
+      hasGym: gymSessions.length > 0,
+      avgGymPerWeek,
+      gymTarget,
+      gymCompliancePct,
+    };
+  }, [kpis, filteredSessions, weeksInRange, gymConfig]);
+
+  const distribution = useMemo(() => {
+    const total = filteredSessions.length;
+    if (total === 0) return [];
+    return DISCIPLINE_LIST.map((d) => {
+      const count = filteredSessions.filter((s) => s.discipline === d.key).length;
+      return {
+        ...d,
+        count,
+        pct: Math.round((count / total) * 100),
+      };
+    }).filter((d) => d.count > 0);
+  }, [filteredSessions]);
+
+  const heatmapDays = useMemo(() => {
+    const sessionByDate = {};
+    for (const s of sessions || []) {
+      if (disciplineFilter !== "all" && s.discipline !== disciplineFilter) continue;
+      sessionByDate[s.date] = (sessionByDate[s.date] || 0) + 1;
+    }
+
+    const days = [];
+    for (let i = 83; i >= 0; i--) {
+      const d = addDays(today, -i);
+      const iso = toISO(d);
+      const count = Math.max(
+        sessionByDate[iso] || 0,
+        completionStats.byDate[iso] || 0
+      );
+      days.push({ iso, date: d, count });
+    }
+    return days;
+  }, [sessions, completionStats, disciplineFilter, today]);
+
+  const weeklyBars = useMemo(() => {
+    const weeks = [];
+    const currentMonday = new Date(today);
+    currentMonday.setDate(currentMonday.getDate() - ((currentMonday.getDay() + 6) % 7));
+
+    for (let w = 7; w >= 0; w--) {
+      const start = addDays(currentMonday, -w * 7);
+      const end = addDays(start, 6);
+      const startISO = toISO(start);
+      const endISO = toISO(end);
+      const label = `${start.getDate()}.${start.getMonth() + 1}.`;
+
+      const inWeek = (sessions || []).filter(
+        (s) => s.date >= startISO && s.date <= endISO
+      );
+      const minutes = inWeek.reduce((sum, s) => sum + Number(s.duration || 0), 0);
+      const count = inWeek.length;
+
+      weeks.push({ label, minutes, count });
+    }
+
+    const maxMinutes = Math.max(...weeks.map((w) => w.minutes), 60);
+    const hasAnyMinutes = weeks.some((w) => w.minutes > 0);
+    return { weeks, maxMinutes, hasAnyMinutes };
+  }, [sessions, today]);
+
+  // Only show disciplines that actually have logged sessions in this range
+  const activeDisciplineStats = useMemo(() => {
+    return DISCIPLINE_LIST.map((d) => {
+      const list = filteredSessions.filter((s) => s.discipline === d.key);
+      const minutes = list.reduce((sum, s) => sum + Number(s.duration || 0), 0);
+      const distance = list.reduce((sum, s) => sum + Number(s.distance || 0), 0);
+
+      let bestPace = null;
+      if (d.key === "running") {
+        const paces = list
+          .filter((s) => Number(s.distance) > 0 && Number(s.duration) > 0)
+          .map((s) => Number(s.duration) / Number(s.distance));
+        if (paces.length) bestPace = formatPace(1, Math.min(...paces));
+      } else if (d.key === "swimming") {
+        const paces = list
+          .filter((s) => Number(s.distance) > 0 && Number(s.duration) > 0)
+          .map((s) => Number(s.duration) / (Number(s.distance) / 100));
+        if (paces.length) bestPace = formatSwimPace(100, Math.min(...paces));
+      }
+
+      return { ...d, count: list.length, minutes, distance, bestPace };
+    }).filter((d) => d.count > 0);
+  }, [filteredSessions]);
+
+  const activeSplitLabel = (GYM_SPLITS[gymConfig?.split] || GYM_SPLITS.ppl).shortLabel;
+
+  // Compare latest Testtag per splitDay vs previous Testtag of the same splitDay
+  const testComparisons = useMemo(() => {
+    if (!testDays || testDays.length === 0) return [];
+    const bySplitDay = new Map();
+    for (const t of testDays) {
+      const key = t.splitDay || t.split_day || "Allgemein";
+      if (!bySplitDay.has(key)) bySplitDay.set(key, []);
+      bySplitDay.get(key).push(t);
+    }
+
+    return Array.from(bySplitDay.entries()).map(([splitDay, list]) => {
+      const sorted = [...list].sort((a, b) => (a.date < b.date ? 1 : -1));
+      const latest = sorted[0];
+      const prev = sorted[1] || null;
+      const prevMap = new Map(
+        (prev?.results || []).map((r) => [r.name.toLowerCase(), r])
+      );
+
+      const rows = (latest.results || []).map((r) => {
+        const p = prevMap.get(r.name.toLowerCase());
+        const weightDelta =
+          p && r.weight != null && p.weight != null
+            ? Number((r.weight - p.weight).toFixed(1))
+            : null;
+        const repsDelta =
+          p && r.reps != null && p.reps != null ? r.reps - p.reps : null;
+        return { ...r, weightDelta, repsDelta };
+      });
+
+      return { splitDay, latestDate: latest.date, prevDate: prev?.date || null, rows };
+    });
+  }, [testDays]);
+
+  // Chronological per-exercise Testtag progression + plateau/stagnation detection
+  const testExerciseSeries = useMemo(() => {
+    if (!testDays || testDays.length === 0) return [];
+    const chronological = [...testDays].sort((a, b) =>
+      a.date > b.date ? 1 : a.date < b.date ? -1 : 0
+    );
+    const map = new Map();
+    for (const t of chronological) {
+      for (const r of t.results || []) {
+        if (!r?.name) continue;
+        const key = r.name.trim().toLowerCase();
+        if (!map.has(key)) {
+          map.set(key, {
+            name: r.name.trim(),
+            splitDay: t.splitDay || t.split_day || "",
+            points: [],
+          });
+        }
+        const entry = map.get(key);
+        const hasWeight = r.weight != null && r.weight !== "";
+        const val = hasWeight ? Number(r.weight) : Number(r.reps || 0);
+        entry.points.push({
+          date: t.date,
+          weight: hasWeight ? Number(r.weight) : null,
+          reps: r.reps != null ? Number(r.reps) : null,
+          value: val,
+          unit: hasWeight ? "kg" : "Wdh",
+        });
+      }
+    }
+
+    return Array.from(map.values()).map((item) => {
+      const pts = item.points;
+      const latest = pts[pts.length - 1];
+      const prev = pts.length >= 2 ? pts[pts.length - 2] : null;
+      const first = pts[0];
+      const deltaLast = prev ? Number((latest.value - prev.value).toFixed(1)) : null;
+      const deltaTotal =
+        pts.length >= 2 ? Number((latest.value - first.value).toFixed(1)) : null;
+
+      // Count how many consecutive latest tests showed no improvement
+      let stagnantCount = 0;
+      for (let i = pts.length - 1; i > 0; i--) {
+        if (pts[i].value <= pts[i - 1].value) stagnantCount += 1;
+        else break;
+      }
+
+      const status =
+        pts.length < 2
+          ? "baseline"
+          : deltaLast > 0
+          ? "improved"
+          : "stagnant";
+
+      return {
+        ...item,
+        latest,
+        prev,
+        first,
+        deltaLast,
+        deltaTotal,
+        stagnantCount,
+        status,
+      };
+    });
+  }, [testDays]);
+
+  const activeTestSeries = useMemo(() => {
+    if (!testExerciseSeries.length) return null;
+    if (selectedTestExercise) {
+      const found = testExerciseSeries.find((e) => e.name === selectedTestExercise);
+      if (found) return found;
+    }
+    return testExerciseSeries[0];
+  }, [testExerciseSeries, selectedTestExercise]);
+
+  const bodyWeightStats = useMemo(() => {
+    const list = [...(bodyWeights || [])]
+      .filter((b) => (!cutoffISO ? true : b.date >= cutoffISO))
+      .sort((a, b) => (a.date > b.date ? 1 : a.date < b.date ? -1 : 0));
+    const latest = list[list.length - 1] || null;
+    const first = list[0] || null;
+    const delta =
+      list.length >= 2 ? Number((latest.weight - first.weight).toFixed(1)) : null;
+    return {
+      list,
+      latest,
+      delta,
+      points: list.map((b) => ({ date: b.date, value: b.weight })),
+    };
+  }, [bodyWeights, cutoffISO]);
+
+  return (
+    <div
+      className={`min-h-screen ${
+        activeSession
+          ? "pb-[calc(10.5rem+env(safe-area-inset-bottom))]"
+          : "pb-[calc(6.5rem+env(safe-area-inset-bottom))]"
+      }`}
+    >
+      <Background />
+
+      <main className="max-w-3xl mx-auto px-4 pt-[max(0.75rem,env(safe-area-inset-top))] space-y-5">
+        <header className="sticky top-[max(0.5rem,env(safe-area-inset-top))] z-30 rounded-2xl px-3.5 py-2.5 backdrop-blur-2xl bg-white/60 dark:bg-neutral-900/55 border border-white/50 dark:border-white/10 shadow-lg shadow-slate-900/5 dark:shadow-black/30 space-y-2">
+          <div className="flex items-center justify-between gap-2">
+          <h1 className="text-lg font-bold text-slate-900 dark:text-white leading-tight">
+            Fortschritt
+          </h1>
+
+          <Dropdown>
+            <DropdownTrigger>
+              <Button
+                size="sm"
+                variant="flat"
+                radius="full"
+                endContent={<ChevronDown size={14} />}
+                className="text-xs font-semibold bg-white/80 dark:bg-neutral-900/80 border border-slate-200/80 dark:border-neutral-800"
+              >
+                {disciplineFilter === "all"
+                  ? "Alle Sportarten"
+                  : getDisciplineMeta(disciplineFilter).label}
+              </Button>
+            </DropdownTrigger>
+            <DropdownMenu
+              aria-label="Sportart filtern"
+              selectionMode="single"
+              selectedKeys={[disciplineFilter]}
+              onSelectionChange={(keys) =>
+                setDisciplineFilter(Array.from(keys)[0] || "all")
+              }
+            >
+              <DropdownItem key="all">Alle Sportarten</DropdownItem>
+              {DISCIPLINE_LIST.map((d) => (
+                <DropdownItem key={d.key}>{d.label}</DropdownItem>
+              ))}
+            </DropdownMenu>
+          </Dropdown>
+        </div>
+
+        {/* Clean 1-row Segmented Control for Time Range */}
+        <div className="grid grid-cols-4 gap-1 p-1 rounded-2xl bg-slate-200/60 dark:bg-neutral-900/90 border border-slate-200/70 dark:border-neutral-800">
+          {RANGES.map((r) => (
+            <button
+              key={r.key}
+              type="button"
+              onClick={() => setRangeKey(r.key)}
+              className={`py-1.5 rounded-xl text-xs font-semibold transition-all ${
+                rangeKey === r.key
+                  ? "bg-gradient-to-r from-indigo-500 to-violet-600 text-white shadow-sm shadow-indigo-500/25"
+                  : "text-slate-600 dark:text-neutral-400 hover:text-slate-900 dark:hover:text-white"
+              }`}
+            >
+              {r.label}
+            </button>
+          ))}
+        </div>
+        </header>
+
+        {/* Core KPIs (selbsterklärend mit klarem Titel) */}
+        <section className="grid grid-cols-2 gap-3">
+          <Card className="bg-white/85 dark:bg-neutral-900/85 border border-slate-200/80 dark:border-neutral-800 shadow-sm">
+            <CardBody className="p-3.5 flex flex-row items-center gap-3">
+              <div className="p-2 rounded-xl bg-amber-500/15 text-amber-500 shrink-0">
+                <Flame size={18} />
+              </div>
+              <div className="min-w-0">
+                <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 dark:text-neutral-500 truncate">
+                  Aktiv-Streak
+                </div>
+                <div className="text-lg font-bold text-slate-900 dark:text-white leading-tight mt-0.5">
+                  {trainingStreak.weeks > 0
+                    ? `${trainingStreak.weeks} Wo.`
+                    : `${trainingStreak.days} Tage`}
+                </div>
+                <div className="text-[11px] text-slate-500 dark:text-neutral-400 truncate">
+                  {trainingStreak.weeks > 0 ? "Wochen aktiv" : "Tage in Folge"}
+                </div>
+              </div>
+            </CardBody>
+          </Card>
+
+          <Card className="bg-white/85 dark:bg-neutral-900/85 border border-slate-200/80 dark:border-neutral-800 shadow-sm">
+            <CardBody className="p-3.5 flex flex-row items-center gap-3">
+              <div className="p-2 rounded-xl bg-indigo-500/15 text-indigo-500 shrink-0">
+                <Activity size={18} />
+              </div>
+              <div className="min-w-0">
+                <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 dark:text-neutral-500 truncate">
+                  Einheiten
+                </div>
+                <div className="text-lg font-bold text-slate-900 dark:text-white leading-tight mt-0.5">
+                  {kpis.totalSessions}
+                </div>
+                <div className="text-[11px] text-slate-500 dark:text-neutral-400 truncate">
+                  Ø {insights.avgSessionsPerWeek} / Woche
+                </div>
+              </div>
+            </CardBody>
+          </Card>
+
+          {kpis.totalMinutes > 0 && (
+            <Card className="bg-white/85 dark:bg-neutral-900/85 border border-slate-200/80 dark:border-neutral-800 shadow-sm">
+              <CardBody className="p-3.5 flex flex-row items-center gap-3">
+                <div className="p-2 rounded-xl bg-violet-500/15 text-violet-500 shrink-0">
+                  <Clock size={18} />
+                </div>
+                <div className="min-w-0">
+                  <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 dark:text-neutral-500 truncate">
+                    Trainingszeit
+                  </div>
+                  <div className="text-lg font-bold text-slate-900 dark:text-white leading-tight mt-0.5">
+                    {kpis.totalMinutes >= 60
+                      ? `${(kpis.totalMinutes / 60).toFixed(1)} h`
+                      : `${kpis.totalMinutes} min`}
+                  </div>
+                  <div className="text-[11px] text-slate-500 dark:text-neutral-400 truncate">
+                    Ø {insights.avgMinutesPerWeek} min / Wo.
+                  </div>
+                </div>
+              </CardBody>
+            </Card>
+          )}
+
+          {(kpis.runKm > 0 || kpis.swimM > 0) && (
+            <Card className="bg-white/85 dark:bg-neutral-900/85 border border-slate-200/80 dark:border-neutral-800 shadow-sm">
+              <CardBody className="p-3.5 flex flex-row items-center gap-3">
+                <div className="p-2 rounded-xl bg-sky-500/15 text-sky-500 shrink-0">
+                  <Route size={18} />
+                </div>
+                <div className="min-w-0">
+                  <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 dark:text-neutral-500 truncate">
+                    {kpis.runKm > 0 ? "Laufdistanz" : "Schwimmdistanz"}
+                  </div>
+                  <div className="text-lg font-bold text-slate-900 dark:text-white leading-tight mt-0.5">
+                    {kpis.runKm > 0 ? `${kpis.runKm.toFixed(1)} km` : `${kpis.swimM} m`}
+                  </div>
+                  <div className="text-[11px] text-slate-500 dark:text-neutral-400 truncate">
+                    {kpis.runKm > 0 && kpis.swimM > 0
+                      ? `+ ${kpis.swimM} m Schwimmen`
+                      : `Im Zeitraum ${overallTrend.rangeLabel}`}
+                  </div>
+                </div>
+              </CardBody>
+            </Card>
+          )}
+        </section>
+
+        {/* Thema 1: Verlauf & Leistung (horizontal scrollbar) */}
+        <CarouselSection title="Verlauf & Leistung">
+            {/* Gesamt-Verlauf (letzte 8 Wochen: Einheiten & Minuten) */}
+            {overallTrend.weeks.some((w) => w.count > 0) && (
+              <Card className="snap-center shrink-0 w-full bg-white/85 dark:bg-neutral-900/85 border border-slate-200/80 dark:border-neutral-800 shadow-sm">
+            <CardBody className="p-4 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <Activity size={15} className="text-indigo-500" />
+                  <h2 className="text-sm font-bold text-slate-900 dark:text-white">
+                    Gesamt-Verlauf ({overallTrend.rangeLabel})
+                  </h2>
+                </div>
+                {overallTrend.hasMinutes && (
+                  <div className="flex gap-1 p-0.5 rounded-lg bg-slate-100 dark:bg-neutral-800 text-[11px] font-semibold">
+                    <button
+                      type="button"
+                      onClick={() => setOverallMetric("count")}
+                      className={`px-2 py-0.5 rounded-md transition-all ${
+                        overallMetric === "count"
+                          ? "bg-indigo-500 text-white"
+                          : "text-slate-500 dark:text-neutral-400"
+                      }`}
+                    >
+                      Einheiten
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setOverallMetric("minutes")}
+                      className={`px-2 py-0.5 rounded-md transition-all ${
+                        overallMetric === "minutes"
+                          ? "bg-indigo-500 text-white"
+                          : "text-slate-500 dark:text-neutral-400"
+                      }`}
+                    >
+                      Minuten
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              <div className="flex items-center justify-between flex-wrap gap-2 text-xs">
+                <span className="text-slate-500 dark:text-neutral-400">
+                  {overallTrend.periodLabels.recent}:{" "}
+                  <strong className="text-slate-900 dark:text-white">
+                    {overallTrend.lastCount} Einh.
+                  </strong>
+                  {overallTrend.hasMinutes ? ` (${overallTrend.lastMin} min)` : ""}
+                </span>
+                {overallTrend.trendStatus === "up" && (
+                  <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
+                    ↑{" "}
+                    {overallMetric === "minutes" && overallTrend.hasMinutes
+                      ? `+${overallTrend.deltaMin} min`
+                      : `+${overallTrend.deltaCount} Einh.`}{" "}
+                    vs. {overallTrend.periodLabels.earlier}
+                  </span>
+                )}
+                {overallTrend.trendStatus === "down" && (
+                  <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-rose-500/15 text-rose-600 dark:text-rose-400">
+                    ↓{" "}
+                    {overallMetric === "minutes" && overallTrend.hasMinutes
+                      ? `${overallTrend.deltaMin} min`
+                      : `${overallTrend.deltaCount} Einh.`}{" "}
+                    vs. {overallTrend.periodLabels.earlier}
+                  </span>
+                )}
+                {overallTrend.trendStatus === "flat" && (
+                  <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-400">
+                    → Konstant
+                  </span>
+                )}
+              </div>
+
+              <div className="rounded-xl p-3 bg-slate-50 dark:bg-neutral-800/60 border border-slate-200/70 dark:border-neutral-800">
+                <ProgressionChart
+                  points={overallTrend.points}
+                  gradId="overallAreaGrad"
+                  trendStatus={overallTrend.trendStatus}
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-2 text-xs">
+                <div className="rounded-xl p-2.5 bg-slate-50 dark:bg-neutral-800/60 border border-slate-200/70 dark:border-neutral-800">
+                  <div className="text-[11px] text-slate-500 dark:text-neutral-400">
+                    {overallTrend.periodLabels.recent}
+                  </div>
+                  <div className="font-bold text-slate-900 dark:text-white mt-0.5">
+                    {overallTrend.lastCount} Einh.{overallTrend.hasMinutes ? ` · ${overallTrend.lastMin}m` : ""}
+                  </div>
+                </div>
+                <div className="rounded-xl p-2.5 bg-slate-50 dark:bg-neutral-800/60 border border-slate-200/70 dark:border-neutral-800">
+                  <div className="text-[11px] text-slate-500 dark:text-neutral-400">
+                    {overallTrend.periodLabels.earlier}
+                  </div>
+                  <div className="font-bold text-slate-900 dark:text-white mt-0.5">
+                    {overallTrend.prevCount} Einh.{overallTrend.hasMinutes ? ` · ${overallTrend.prevMin}m` : ""}
+                  </div>
+                </div>
+              </div>
+            </CardBody>
+          </Card>
+        )}
+
+        {/* Einzelne Splits Verlauf (Gym) */}
+        {splitStats.length > 0 && (
+          <Card className="snap-center shrink-0 w-full bg-white/85 dark:bg-neutral-900/85 border border-slate-200/80 dark:border-neutral-800 shadow-sm">
+            <CardBody className="p-4 flex flex-col justify-between gap-3">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <Icons.Dumbbell size={15} className="text-indigo-500" />
+                  <h2 className="text-sm font-bold text-slate-900 dark:text-white">
+                    Splits · Volumen-Verlauf
+                  </h2>
+                </div>
+                <span className="text-xs text-slate-500 dark:text-neutral-400">
+                  {splitStats.length} Split-Tag{splitStats.length === 1 ? "" : "e"}
+                </span>
+              </div>
+
+              <div className="flex gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+                {splitStats.map((sp) => {
+                  const active = activeSplitDetail?.focus === sp.focus;
+                  return (
+                    <button
+                      key={sp.focus}
+                      type="button"
+                      onClick={() => setSelectedSplitFocus(sp.focus)}
+                      className={`px-2.5 py-1.5 rounded-xl text-xs font-semibold border transition-all shrink-0 flex items-center gap-1.5 ${
+                        active
+                          ? "bg-gradient-to-r from-indigo-500 to-violet-600 text-white border-transparent shadow-sm"
+                          : "bg-slate-50 dark:bg-neutral-800 text-slate-700 dark:text-neutral-300 border-slate-200 dark:border-neutral-700"
+                      }`}
+                    >
+                      <span>{sp.focus}</span>
+                      <span className={active ? "text-white/80" : "text-slate-400"}>
+                        {sp.count}x
+                      </span>
+                      {sp.trendStatus === "up" && (
+                        <span className={active ? "text-emerald-200 font-bold" : "text-emerald-500 font-bold"}>
+                          +{sp.deltaTotal}
+                        </span>
+                      )}
+                      {sp.trendStatus === "down" && (
+                        <span className={active ? "text-rose-200 font-bold" : "text-rose-500 font-bold"}>
+                          {sp.deltaTotal}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {activeSplitDetail && (
+                <div className="rounded-xl p-3 bg-slate-50 dark:bg-neutral-800/60 border border-slate-200/70 dark:border-neutral-800 space-y-2.5">
+                  <div className="flex items-center justify-between flex-wrap gap-2 text-xs">
+                    <div>
+                      <span className="font-bold text-sm text-slate-900 dark:text-white">
+                        {activeSplitDetail.focus}
+                      </span>
+                      <span className="text-slate-500 dark:text-neutral-400 ml-2">
+                        {activeSplitDetail.count}x
+                        {activeSplitDetail.avgDur > 0 ? ` · Ø ${activeSplitDetail.avgDur} min` : ""}
+                      </span>
+                    </div>
+                    {activeSplitDetail.trendStatus === "up" && (
+                      <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
+                        ↑ +{activeSplitDetail.deltaTotal} {activeSplitDetail.unit}
+                      </span>
+                    )}
+                    {activeSplitDetail.trendStatus === "down" && (
+                      <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-rose-500/15 text-rose-600 dark:text-rose-400">
+                        ↓ {activeSplitDetail.deltaTotal} {activeSplitDetail.unit}
+                      </span>
+                    )}
+                    {activeSplitDetail.trendStatus === "flat" && (
+                      <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-400">
+                        → Gleichgeblieben
+                      </span>
+                    )}
+                  </div>
+
+                  <ProgressionChart
+                    points={activeSplitDetail.points}
+                    gradId="splitAreaGrad"
+                    trendStatus={activeSplitDetail.trendStatus}
+                    emptyText={`Ab 2 ${activeSplitDetail.focus}-Einheiten erscheint hier der Verlaufs-Graph (${activeSplitDetail.unit}).`}
+                  />
+                </div>
+              )}
+            </CardBody>
+          </Card>
+        )}
+
+        {/* Laufen Verlauf (mehr km, länger, schneller) */}
+        {runningStats && (
+          <Card className="snap-center shrink-0 w-full bg-white/85 dark:bg-neutral-900/85 border border-sky-500/25 shadow-sm">
+            <CardBody className="p-4 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <Icons.Footprints size={15} className="text-sky-500" />
+                  <h2 className="text-sm font-bold text-slate-900 dark:text-white">
+                    Laufen · Entwicklung
+                  </h2>
+                </div>
+                <div className="flex gap-1 p-0.5 rounded-lg bg-slate-100 dark:bg-neutral-800 text-[11px] font-semibold">
+                  <button
+                    type="button"
+                    onClick={() => setRunMetric("distance")}
+                    className={`px-2 py-0.5 rounded-md transition-all ${
+                      runMetric === "distance"
+                        ? "bg-sky-500 text-white"
+                        : "text-slate-500 dark:text-neutral-400"
+                    }`}
+                  >
+                    km
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setRunMetric("duration")}
+                    className={`px-2 py-0.5 rounded-md transition-all ${
+                      runMetric === "duration"
+                        ? "bg-sky-500 text-white"
+                        : "text-slate-500 dark:text-neutral-400"
+                    }`}
+                  >
+                    Zeit
+                  </button>
+                  {runningStats.hasPace && (
+                    <button
+                      type="button"
+                      onClick={() => setRunMetric("pace")}
+                      className={`px-2 py-0.5 rounded-md transition-all ${
+                        runMetric === "pace"
+                          ? "bg-sky-500 text-white"
+                          : "text-slate-500 dark:text-neutral-400"
+                      }`}
+                    >
+                      Pace
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              <div className="flex items-center justify-between flex-wrap gap-2 text-xs">
+                <div className="text-slate-500 dark:text-neutral-400 flex flex-wrap gap-x-3">
+                  <span>
+                    <strong className="text-slate-900 dark:text-white">{runningStats.count}x</strong>
+                  </span>
+                  {runningStats.bestKm > 0 && <span>Max: {runningStats.bestKm} km</span>}
+                  {runningStats.bestMin > 0 && <span>Max: {runningStats.bestMin} min</span>}
+                  {runningStats.bestPaceStr && <span>Best: {runningStats.bestPaceStr}</span>}
+                </div>
+
+                {runMetric === "distance" && runningStats.deltaKm !== null && (
+                  <span
+                    className={`text-[11px] font-bold px-2 py-0.5 rounded-full ${
+                      runningStats.deltaKm > 0
+                        ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
+                        : runningStats.deltaKm < 0
+                        ? "bg-rose-500/15 text-rose-600 dark:text-rose-400"
+                        : "bg-amber-500/15 text-amber-600 dark:text-amber-400"
+                    }`}
+                  >
+                    {runningStats.deltaKm > 0 ? `↑ +${runningStats.deltaKm} km` : runningStats.deltaKm < 0 ? `↓ ${runningStats.deltaKm} km` : "→ Gleich"}
+                  </span>
+                )}
+                {runMetric === "duration" && runningStats.deltaMin !== null && (
+                  <span
+                    className={`text-[11px] font-bold px-2 py-0.5 rounded-full ${
+                      runningStats.deltaMin > 0
+                        ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
+                        : runningStats.deltaMin < 0
+                        ? "bg-rose-500/15 text-rose-600 dark:text-rose-400"
+                        : "bg-amber-500/15 text-amber-600 dark:text-amber-400"
+                    }`}
+                  >
+                    {runningStats.deltaMin > 0 ? `↑ +${runningStats.deltaMin} min` : runningStats.deltaMin < 0 ? `↓ ${runningStats.deltaMin} min` : "→ Gleich"}
+                  </span>
+                )}
+                {runMetric === "pace" && runningStats.deltaPaceSec !== null && (
+                  <span
+                    className={`text-[11px] font-bold px-2 py-0.5 rounded-full ${
+                      runningStats.deltaPaceSec < 0
+                        ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
+                        : runningStats.deltaPaceSec > 0
+                        ? "bg-rose-500/15 text-rose-600 dark:text-rose-400"
+                        : "bg-amber-500/15 text-amber-600 dark:text-amber-400"
+                    }`}
+                  >
+                    {runningStats.deltaPaceSec < 0
+                      ? `↑ ${Math.abs(runningStats.deltaPaceSec)}s/km schneller`
+                      : runningStats.deltaPaceSec > 0
+                      ? `↓ +${runningStats.deltaPaceSec}s/km`
+                      : "→ Gleich"}
+                  </span>
+                )}
+              </div>
+
+              <div className="rounded-xl p-3 bg-slate-50 dark:bg-neutral-800/60 border border-slate-200/70 dark:border-neutral-800">
+                <ProgressionChart
+                  points={runningStats.points}
+                  gradId="runAreaGrad"
+                  trendStatus={runningStats.trendStatus}
+                  formatVal={(v) =>
+                    runMetric === "pace"
+                      ? `${Math.floor(v)}:${String(Math.round((v % 1) * 60)).padStart(2, "0")}`
+                      : v
+                  }
+                  emptyText={`Ab 2 Läufen mit ${runningStats.unit} erscheint hier der Verlaufs-Graph.`}
+                />
+              </div>
+            </CardBody>
+          </Card>
+        )}
+
+        {/* Exercise & Progression Explorer (only if exercises logged) */}
+        {exerciseStats.length > 0 && (
+          <Card className="snap-center shrink-0 w-full bg-white/85 dark:bg-neutral-900/85 border border-slate-200/80 dark:border-neutral-800 shadow-sm">
+            <CardBody className="p-4 space-y-3">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <TrendingUp size={15} className="text-violet-500" />
+                  <h2 className="text-sm font-bold text-slate-900 dark:text-white">
+                    Übungen & Kraft-Verlauf
+                  </h2>
+                </div>
+                <span className="text-xs text-slate-500 dark:text-neutral-400">
+                  {exerciseStats.length} getrackt
+                </span>
+              </div>
+
+              <div className="flex gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+                {exerciseStats.slice(0, 16).map((ex) => {
+                  const active = activeExerciseDetail?.name === ex.name;
+                  return (
+                    <button
+                      key={ex.name}
+                      type="button"
+                      onClick={() => setSelectedExercise(ex.name)}
+                      className={`px-2.5 py-1.5 rounded-xl text-xs font-semibold border transition-all shrink-0 flex items-center gap-1.5 ${
+                        active
+                          ? "bg-gradient-to-r from-indigo-500 to-violet-600 text-white border-transparent shadow-sm"
+                          : "bg-slate-50 dark:bg-neutral-800 text-slate-700 dark:text-neutral-300 border-slate-200 dark:border-neutral-700"
+                      }`}
+                    >
+                      <span>{ex.name}</span>
+                      {ex.maxWeight !== null && (
+                        <span className={active ? "text-white/80" : "text-slate-400 dark:text-neutral-500"}>
+                          {ex.maxWeight}kg
+                        </span>
+                      )}
+                      {ex.trendStatus === "up" && (
+                        <span className={active ? "text-emerald-200 font-bold" : "text-emerald-500 font-bold"}>
+                          +{ex.deltaTotal}
+                        </span>
+                      )}
+                      {ex.trendStatus === "down" && (
+                        <span className={active ? "text-rose-200 font-bold" : "text-rose-500 font-bold"}>
+                          {ex.deltaTotal}
+                        </span>
+                      )}
+                      {ex.trendStatus === "flat" && (
+                        <span className={active ? "text-amber-200" : "text-amber-500"}>
+                          ●
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {activeExerciseDetail && (
+                <div className="rounded-xl p-3 bg-slate-50 dark:bg-neutral-800/60 border border-slate-200/70 dark:border-neutral-800 space-y-3">
+                  <div className="flex items-center justify-between flex-wrap gap-2">
+                    <div>
+                      <span className="font-bold text-sm text-slate-900 dark:text-white">
+                        {activeExerciseDetail.name}
+                      </span>
+                      <span className="text-xs text-slate-500 dark:text-neutral-400 ml-2">
+                        {activeExerciseDetail.sessionsCount}x · Ø {activeExerciseDetail.avgRepsPerWeek}/Wo
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      {activeExerciseDetail.maxWeight !== null && (
+                        <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-indigo-500/15 text-indigo-600 dark:text-indigo-400">
+                          Max: {activeExerciseDetail.maxWeight} kg
+                        </span>
+                      )}
+                      {activeExerciseDetail.trendStatus === "up" && (
+                        <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
+                          ↑ +{activeExerciseDetail.deltaTotal} {activeExerciseDetail.latest?.unit}
+                        </span>
+                      )}
+                      {activeExerciseDetail.trendStatus === "down" && (
+                        <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-rose-500/15 text-rose-600 dark:text-rose-400">
+                          ↓ {activeExerciseDetail.deltaTotal} {activeExerciseDetail.latest?.unit}
+                        </span>
+                      )}
+                      {activeExerciseDetail.trendStatus === "flat" && (
+                        <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-400">
+                          → Gleichgeblieben
+                        </span>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* SVG Progression Chart */}
+                  <ProgressionChart
+                    points={activeExerciseDetail.points}
+                    gradId="exAreaGrad"
+                    trendStatus={activeExerciseDetail.trendStatus}
+                    emptyText={`Ab 2 geloggten Einheiten erscheint hier der Verlaufs-Graph (${activeExerciseDetail.latest?.unit || "kg"}).`}
+                  />
+
+                  <div className="flex gap-1.5 overflow-x-auto no-scrollbar">
+                    {activeExerciseDetail.history.slice(0, 6).map((h, i) => (
+                      <div
+                        key={`${h.date}-${i}`}
+                        className="shrink-0 rounded-lg px-2.5 py-1.5 bg-white dark:bg-neutral-900 border border-slate-200 dark:border-neutral-800 text-xs"
+                      >
+                        <div className="flex items-center gap-1.5">
+                          <span className="text-[10px] text-slate-400">{h.date}</span>
+                          {h.maxWeight !== null && (
+                            <span className="text-[10px] font-bold text-indigo-500">
+                              {h.maxWeight}kg
+                            </span>
+                          )}
+                        </div>
+                        <div className="font-bold text-slate-800 dark:text-neutral-100 text-[11px] mt-0.5">
+                          {h.summary}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </CardBody>
+          </Card>
+        )}
+
+            {/* Freies Training · Ø pro Woche */}
+            {freeExerciseStats.length > 0 && (
+              <Card className="snap-center shrink-0 w-full bg-white/85 dark:bg-neutral-900/85 border border-rose-500/25 shadow-sm">
+                <CardBody className="p-4 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-2">
+                      <Icons.Zap size={15} className="text-rose-500" />
+                      <h2 className="text-sm font-bold text-slate-900 dark:text-white">
+                        Freies Training · Ø pro Woche
+                      </h2>
+                    </div>
+                    <span className="text-xs text-slate-500 dark:text-neutral-400">
+                      {freeExerciseStats.length} Übungen
+                    </span>
+                  </div>
+                  <div className="space-y-2 max-h-60 overflow-y-auto pr-0.5">
+                    {freeExerciseStats.map((ex) => (
+                      <div
+                        key={ex.name}
+                        className="rounded-xl p-2.5 bg-slate-50 dark:bg-neutral-800/60 border border-slate-200/70 dark:border-neutral-800 flex items-center justify-between gap-2"
+                      >
+                        <div className="min-w-0">
+                          <div className="font-bold text-sm text-slate-900 dark:text-white truncate">
+                            {ex.name}
+                          </div>
+                          <div className="text-[11px] text-slate-500 dark:text-neutral-400">
+                            {ex.totalReps} gesamt · {ex.sessionsCount}x · Best: {ex.bestSessionReps}
+                          </div>
+                        </div>
+                        <div className="text-right shrink-0">
+                          <div className="text-sm font-bold text-rose-500 dark:text-rose-400">
+                            Ø {ex.avgPerWeek} / Wo.
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </CardBody>
+              </Card>
+            )}
+
+            {/* Körpergewicht (eigene Kachel mit Verlauf) */}
+          </CarouselSection>
+
+        <section className="space-y-2">
+          <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-neutral-400 px-0.5">
+            Körpergewicht
+          </h2>
+          <Card className="w-full bg-white/85 dark:bg-neutral-900/85 border border-slate-200/80 dark:border-neutral-800 shadow-sm">
+            <CardBody className="p-4 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <Scale size={15} className="text-teal-500" />
+                  <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                    Gewichtsverlauf
+                  </h3>
+                </div>
+                {bodyWeightStats.latest && (
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-sm font-bold text-slate-900 dark:text-white">
+                      {bodyWeightStats.latest.weight} kg
+                    </span>
+                    {bodyWeightStats.delta !== null && bodyWeightStats.delta !== 0 && (
+                      <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-teal-500/15 text-teal-600 dark:text-teal-400">
+                        {bodyWeightStats.delta > 0
+                          ? `+${bodyWeightStats.delta}`
+                          : bodyWeightStats.delta}{" "}
+                        kg
+                      </span>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              <div className="flex items-center gap-2">
+                <input
+                  type="number"
+                  step="0.1"
+                  inputMode="decimal"
+                  placeholder={
+                    bodyWeightStats.latest
+                      ? `Aktuell ${bodyWeightStats.latest.weight} kg`
+                      : "z. B. 78.5 kg"
+                  }
+                  value={weightInput}
+                  onChange={(e) => setWeightInput(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" && weightInput.trim()) {
+                      logBodyWeight(weightInput);
+                      toast.success(`Gewicht gespeichert: ${weightInput} kg`);
+                      setWeightInput("");
+                    }
+                  }}
+                  className="flex-1 h-9 px-3 rounded-xl bg-slate-100 dark:bg-neutral-800 text-sm font-semibold text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-500/40"
+                />
+                <Button
+                  size="sm"
+                  radius="lg"
+                  className="h-9 px-3.5 bg-gradient-to-r from-teal-500 to-emerald-500 text-white font-semibold text-xs shrink-0"
+                  onPress={() => {
+                    if (!weightInput.trim()) return;
+                    logBodyWeight(weightInput);
+                    toast.success(`Gewicht gespeichert: ${weightInput} kg`);
+                    setWeightInput("");
+                  }}
+                >
+                  Speichern
+                </Button>
+              </div>
+
+              <div className="rounded-xl p-3 bg-slate-50 dark:bg-neutral-800/60 border border-slate-200/70 dark:border-neutral-800">
+                <ProgressionChart
+                  points={bodyWeightStats.points}
+                  gradId="bodyWeightAreaGrad"
+                  trendStatus="flat"
+                  emptyText="Ab 2 Gewichtseinträgen erscheint hier dein Verlaufs-Graph."
+                />
+              </div>
+            </CardBody>
+          </Card>
+        </section>
+
+        {/* Thema 2: Konsistenz & Übersicht (horizontal scrollbar) */}
+        <CarouselSection title="Konsistenz & Übersicht">
+          {/* 12-Week Consistency Heatmap */}
+          <Card className="snap-center shrink-0 w-full bg-white/85 dark:bg-neutral-900/85 border border-slate-200/80 dark:border-neutral-800 shadow-sm">
+          <CardBody className="p-4 space-y-3">
+            <div className="flex items-center justify-between">
+              <h2 className="text-sm font-bold text-slate-900 dark:text-white">
+                Konsistenz (12 Wochen)
+              </h2>
+              <span className="text-[11px] text-slate-500 dark:text-neutral-400">
+                84 Tage
+              </span>
+            </div>
+            <div className="grid grid-cols-12 gap-1.5">
+              {heatmapDays.map((d) => {
+                const lvl =
+                  d.count === 0
+                    ? "bg-slate-200/70 dark:bg-neutral-800"
+                    : d.count === 1
+                    ? "bg-indigo-500/45"
+                    : d.count === 2
+                    ? "bg-indigo-500/80 shadow-[0_0_6px_rgba(99,102,241,0.35)]"
+                    : "bg-gradient-to-br from-indigo-400 to-violet-400 shadow-[0_0_8px_rgba(139,92,246,0.5)]";
+                return (
+                  <div
+                    key={d.iso}
+                    title={`${d.iso}: ${d.count} Einheit(en)`}
+                    className={`aspect-square rounded-md ${lvl} transition-colors`}
+                  />
+                );
+              })}
+            </div>
+          </CardBody>
+        </Card>
+
+        {/* 8-Week Volume Chart (only if minutes logged) */}
+        {weeklyBars.hasAnyMinutes && (
+          <Card className="snap-center shrink-0 w-full bg-white/85 dark:bg-neutral-900/85 border border-slate-200/80 dark:border-neutral-800 shadow-sm">
+            <CardBody className="p-4 space-y-3">
+              <div className="flex items-center justify-between">
+                <h2 className="text-sm font-bold text-slate-900 dark:text-white">
+                  Wochenvolumen (Minuten)
+                </h2>
+                <span className="text-[11px] text-slate-500 dark:text-neutral-400">
+                  8 Wochen
+                </span>
+              </div>
+              <div className="h-36 flex items-end justify-between gap-2 pt-4">
+                {weeklyBars.weeks.map((w) => {
+                  const pct = Math.max(
+                    6,
+                    Math.round((w.minutes / weeklyBars.maxMinutes) * 100)
+                  );
+                  return (
+                    <div
+                      key={w.label}
+                      className="flex-1 flex flex-col items-center gap-1.5 h-full justify-end"
+                    >
+                      <span className="text-[10px] font-medium text-slate-500 dark:text-neutral-400">
+                        {w.minutes > 0 ? w.minutes : ""}
+                      </span>
+                      <div className="w-full max-w-[32px] h-24 flex items-end">
+                        <div
+                          style={{ height: `${w.minutes > 0 ? pct : 6}%` }}
+                          className={`w-full rounded-t-lg transition-all ${
+                            w.minutes > 0
+                              ? "bg-gradient-to-t from-indigo-600 via-violet-500 to-cyan-400 shadow-[0_0_10px_rgba(99,102,241,0.3)]"
+                              : "bg-slate-200 dark:bg-neutral-800"
+                          }`}
+                        />
+                      </div>
+                      <span className="text-[10px] text-slate-500 dark:text-neutral-400">
+                        {w.label}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            </CardBody>
+          </Card>
+        )}
+
+          {/* Verteilung */}
+          {distribution.length > 0 && (
+            <Card className="snap-center shrink-0 w-full bg-white/85 dark:bg-neutral-900/85 border border-slate-200/80 dark:border-neutral-800 shadow-sm">
+              <CardBody className="p-4 flex flex-col justify-between gap-3">
+                <h2 className="text-sm font-bold text-slate-900 dark:text-white">
+                  Verteilung
+                </h2>
+                <div className="space-y-3">
+                  <div className="h-3 w-full rounded-full overflow-hidden flex bg-slate-200 dark:bg-neutral-800">
+                    {distribution.map((d) => (
+                      <div
+                        key={d.key}
+                        style={{ width: `${d.pct}%` }}
+                        className={`${d.dotClass} h-full`}
+                      />
+                    ))}
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    {distribution.map((d) => (
+                      <div
+                        key={d.key}
+                        className="rounded-xl p-2.5 bg-slate-50 dark:bg-neutral-800/60 border border-slate-200/70 dark:border-neutral-800 flex items-center justify-between text-xs"
+                      >
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <span className={`w-2 h-2 rounded-full shrink-0 ${d.dotClass}`} />
+                          <span className="text-slate-700 dark:text-neutral-200 font-medium truncate">
+                            {d.label}
+                          </span>
+                        </div>
+                        <span className="text-slate-500 dark:text-neutral-400 font-semibold shrink-0">
+                          {d.pct}%
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </CardBody>
+            </Card>
+          )}
+
+          {/* Durchschnitte & Ziele */}
+          {(insights.hasGym || exerciseStats.length > 0) && (
+            <Card className="snap-center shrink-0 w-full bg-white/85 dark:bg-neutral-900/85 border border-slate-200/80 dark:border-neutral-800 shadow-sm">
+              <CardBody className="p-4 flex flex-col justify-between gap-3">
+                <div className="flex items-center gap-2">
+                  <Sparkles size={15} className="text-indigo-500" />
+                  <h2 className="text-sm font-bold text-slate-900 dark:text-white">
+                    Durchschnitte & Ziele
+                  </h2>
+                </div>
+                <div className="grid grid-cols-1 gap-2 text-xs">
+                  {insights.hasGym && (
+                    <div className="rounded-xl p-3 bg-slate-50 dark:bg-neutral-800/60 border border-slate-200/70 dark:border-neutral-800">
+                      <div className="text-slate-500 dark:text-neutral-400">
+                        Gym Split ({activeSplitLabel})
+                      </div>
+                      <div className="text-sm font-bold text-slate-900 dark:text-white mt-0.5">
+                        Ø {insights.avgGymPerWeek} / {insights.gymTarget} Tage pro Woche ({insights.gymCompliancePct}%)
+                      </div>
+                      {detailedStreaks?.gymGoalWeeks > 0 && (
+                        <div className="text-[11px] text-amber-600 dark:text-amber-400 mt-0.5 font-semibold">
+                          Ziel-Streak: {detailedStreaks.gymGoalWeeks} Wo. am Stück
+                        </div>
+                      )}
+                    </div>
+                  )}
+                  {exerciseStats.slice(0, 2).map((ex) => (
+                    <div
+                      key={ex.name}
+                      className="rounded-xl p-3 bg-slate-50 dark:bg-neutral-800/60 border border-slate-200/70 dark:border-neutral-800"
+                    >
+                      <div className="text-slate-500 dark:text-neutral-400">{ex.name}</div>
+                      <div className="text-sm font-bold text-slate-900 dark:text-white mt-0.5">
+                        Ø {ex.avgRepsPerWeek} Wdh / Woche
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </CardBody>
+            </Card>
+          )}
+        </CarouselSection>
+
+        {/* Thema 3: Testwoche & Disziplinen (horizontal scrollbar) */}
+        {(testComparisons.length > 0 || activeDisciplineStats.length > 0) && (
+          <CarouselSection title="Testwoche & Disziplinen">
+            {testComparisons.length > 0 && (
+              <Card className="snap-center shrink-0 w-full bg-white/85 dark:bg-neutral-900/85 border border-amber-500/30 shadow-sm">
+                <CardBody className="p-4 space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <Trophy size={15} className="text-amber-500" />
+                      <h2 className="text-sm font-bold text-slate-900 dark:text-white">
+                        Testtag-Fortschritt
+                      </h2>
+                    </div>
+                  </div>
+                  <div className="space-y-2.5 max-h-60 overflow-y-auto pr-0.5">
+                    {testComparisons.map((tc) => (
+                      <div key={tc.splitDay} className="space-y-1">
+                        <div className="flex items-center justify-between text-xs">
+                          <span className="font-bold text-slate-800 dark:text-neutral-100">
+                            {tc.splitDay}
+                          </span>
+                          <span className="text-[11px] text-slate-500 dark:text-neutral-400">
+                            {tc.latestDate}
+                            {tc.prevDate ? ` vs. ${tc.prevDate}` : ""}
+                          </span>
+                        </div>
+                        <div className="space-y-1">
+                          {tc.rows.map((r, i) => (
+                            <div
+                              key={`${r.name}-${i}`}
+                              className="rounded-xl p-2 bg-slate-50 dark:bg-neutral-800/60 border border-slate-200/70 dark:border-neutral-800 flex items-center justify-between text-xs"
+                            >
+                              <span className="font-semibold text-slate-800 dark:text-neutral-100 truncate">
+                                {r.name}
+                              </span>
+                              <div className="flex items-center gap-2 shrink-0">
+                                <span className="font-bold text-slate-900 dark:text-white">
+                                  {r.weight != null ? `${r.weight} kg` : ""}
+                                  {r.weight != null && r.reps != null ? " × " : ""}
+                                  {r.reps != null ? `${r.reps}` : ""}
+                                </span>
+                                {r.weightDelta !== null && r.weightDelta !== 0 && (
+                                  <span
+                                    className={`text-[11px] font-bold ${
+                                      r.weightDelta > 0 ? "text-emerald-500" : "text-rose-500"
+                                    }`}
+                                  >
+                                    {r.weightDelta > 0 ? `+${r.weightDelta}` : r.weightDelta} kg
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                  {testExerciseSeries.length > 0 && activeTestSeries && (
+                    <div className="pt-2 border-t border-slate-200/70 dark:border-neutral-800 space-y-2">
+                      <div className="flex gap-1.5 overflow-x-auto no-scrollbar">
+                        {testExerciseSeries.map((ex) => {
+                          const active = activeTestSeries.name === ex.name;
+                          return (
+                            <button
+                              key={ex.name}
+                              type="button"
+                              onClick={() => setSelectedTestExercise(ex.name)}
+                              className={`px-2.5 py-1 rounded-xl text-xs font-semibold border transition-all shrink-0 flex items-center gap-1 ${
+                                active
+                                  ? "bg-gradient-to-r from-indigo-500 to-violet-600 text-white border-transparent shadow-sm"
+                                  : "bg-slate-50 dark:bg-neutral-800 text-slate-700 dark:text-neutral-300 border-slate-200 dark:border-neutral-700"
+                              }`}
+                            >
+                              <span>{ex.name}</span>
+                              {ex.status === "improved" && (
+                                <span className={active ? "text-emerald-200" : "text-emerald-500"}>
+                                  +{ex.deltaLast}
+                                </span>
+                              )}
+                            </button>
+                          );
+                        })}
+                      </div>
+                      <ProgressionChart
+                        points={activeTestSeries.points}
+                        gradId="testAreaGradSingle"
+                        trendStatus={activeTestSeries.status === "improved" ? "up" : "flat"}
+                        emptyText={`1. Messung (${activeTestSeries.points[0]?.date}): ${activeTestSeries.points[0]?.value} ${activeTestSeries.points[0]?.unit}.`}
+                      />
+                    </div>
+                  )}
+                </CardBody>
+              </Card>
+            )}
+
+            {activeDisciplineStats.length > 0 && (
+              <Card className="snap-center shrink-0 w-full bg-white/85 dark:bg-neutral-900/85 border border-slate-200/80 dark:border-neutral-800 shadow-sm">
+                <CardBody className="p-4 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <h2 className="text-sm font-bold text-slate-900 dark:text-white">
+                      Aktive Disziplinen
+                    </h2>
+                    <span className="text-xs text-slate-500 dark:text-neutral-400">
+                      {activeDisciplineStats.length} aktiv
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    {activeDisciplineStats.map((d) => {
+                      const DIcon = Icons[d.icon] || Icons.Dumbbell;
+                      return (
+                        <div
+                          key={d.key}
+                          className="rounded-xl p-3 bg-slate-50 dark:bg-neutral-800/60 border border-slate-200/70 dark:border-neutral-800 space-y-1.5"
+                        >
+                          <div className="flex items-center justify-between">
+                            <div className="flex items-center gap-2">
+                              <span className={`p-1.5 rounded-xl border ${d.badgeClass}`}>
+                                <DIcon size={14} />
+                              </span>
+                              <span className="font-semibold text-sm text-slate-900 dark:text-white">
+                                {d.label}
+                              </span>
+                            </div>
+                            <Chip size="sm" variant="flat">
+                              {d.count}x
+                            </Chip>
+                          </div>
+                          <div className="text-xs text-slate-500 dark:text-neutral-400 flex flex-wrap gap-x-3 gap-y-0.5">
+                            {d.minutes > 0 && <span>{d.minutes} min</span>}
+                            {(detailedStreaks?.disciplines?.[d.key] || 0) > 0 && (
+                              <span className="text-amber-600 dark:text-amber-400 font-semibold flex items-center gap-1">
+                                <Flame size={12} /> {detailedStreaks.disciplines[d.key]} Wo. Streak
+                              </span>
+                            )}
+                            {d.key === "running" && d.distance > 0 && (
+                              <span>{d.distance.toFixed(1)} km</span>
+                            )}
+                            {d.key === "swimming" && d.distance > 0 && (
+                              <span>{d.distance} m</span>
+                            )}
+                            {d.bestPace && (
+                              <span className="text-indigo-500 dark:text-indigo-400 font-semibold flex items-center gap-1">
+                                <Trophy size={12} /> {d.bestPace}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </CardBody>
+              </Card>
+            )}
+          </CarouselSection>
+        )}
+
+      </main>
+
+      <BottomNav onQuickLog={() => setShowQuickLog(true)} />
+
+      <HabitIntensityModal
+        isOpen={showQuickLog}
+        habit={null}
+        onClose={() => setShowQuickLog(false)}
       />
 
-      <div className="max-w-5xl mx-auto px-4 py-6 grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <Card><CardBody><div className="text-3xl font-semibold">{totals.pct}%</div><div className="text-xs text-foreground-500">Erfüllt</div></CardBody></Card>
-        <Card><CardBody><div className="text-3xl font-semibold">{totals.achieved}</div><div className="text-xs text-foreground-500">Erledigt</div></CardBody></Card>
-        <Card><CardBody><div className="text-3xl font-semibold">{totals.target}</div><div className="text-xs text-foreground-500">Ziel</div></CardBody></Card>
-      </div>
+      <TestDayModal
+        isOpen={showTestModal}
+        onClose={() => setShowTestModal(false)}
+      />
     </div>
   );
 }
