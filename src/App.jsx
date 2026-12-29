@@ -1,5 +1,6 @@
 // src/App.jsx
 import React, { useContext, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { Routes, Route, useLocation } from "react-router-dom";
 import toast, { Toaster, useToasterStore } from "react-hot-toast";
 import { AppProvider } from "./context/AppContext";
@@ -98,29 +99,34 @@ export default function App() {
         onClose={() => setShowQuickLog(false)}
       />
       <ToastAutoCleaner />
-      <Toaster
-        position="top-center"
-        containerStyle={{
-          top: "max(12px, env(safe-area-inset-top))",
-        }}
-        toastOptions={{
-          duration: 2400,
-          className:
-            "!rounded-2xl !px-4 !py-2.5 !text-xs !font-semibold !backdrop-blur-xl !bg-white/90 dark:!bg-neutral-900/90 !text-slate-900 dark:!text-white !border !border-slate-200/80 dark:!border-neutral-800 !shadow-xl !shadow-indigo-500/15",
-          success: {
-            iconTheme: {
-              primary: "#6366f1",
-              secondary: "#ffffff",
-            },
-          },
-          error: {
-            iconTheme: {
-              primary: "#f43f5e",
-              secondary: "#ffffff",
-            },
-          },
-        }}
-      />
+      {typeof document !== "undefined" &&
+        createPortal(
+          <Toaster
+            position="top-center"
+            containerStyle={{
+              top: "max(20px, calc(env(safe-area-inset-top) + 14px))",
+              zIndex: 999999,
+            }}
+            toastOptions={{
+              duration: 2400,
+              className:
+                "!rounded-2xl !px-4 !py-2.5 !text-xs !font-semibold !backdrop-blur-xl !bg-white/90 dark:!bg-neutral-900/90 !text-slate-900 dark:!text-white !border !border-slate-200/80 dark:!border-neutral-800 !shadow-xl !shadow-indigo-500/15",
+              success: {
+                iconTheme: {
+                  primary: "#6366f1",
+                  secondary: "#ffffff",
+                },
+              },
+              error: {
+                iconTheme: {
+                  primary: "#f43f5e",
+                  secondary: "#ffffff",
+                },
+              },
+            }}
+          />,
+          document.body
+        )}
 
     </AppProvider>
   );

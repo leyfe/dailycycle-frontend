@@ -23,15 +23,28 @@ export default function ActiveSessionBar() {
   const [elapsedSec, setElapsedSec] = useState(0);
   const [stopping, setStopping] = useState(false);
   const [closing, setClosing] = useState(false);
-  const [hoverGrow, setHoverGrow] = useState(false);
   const [showLongTimer, setShowLongTimer] = useState(false);
   const stopHandlerRef = useRef(null);
+  const mountedAtRef = useRef(Date.now());
+  const openTimerRef = useRef(null);
 
   useEffect(() => {
-    const onHover = (e) => setHoverGrow(!!e.detail);
-    window.addEventListener("dailycycle:hover-session", onHover);
-    return () => window.removeEventListener("dailycycle:hover-session", onHover);
-  }, []);
+    mountedAtRef.current = Date.now();
+    return () => {
+      if (openTimerRef.current) clearTimeout(openTimerRef.current);
+    };
+  }, [activeSession?.id]);
+
+  const handleOpenModal = () => {
+    const elapsed = Date.now() - mountedAtRef.current;
+    const waitMs = Math.max(0, 360 - elapsed);
+    if (openTimerRef.current) clearTimeout(openTimerRef.current);
+    if (waitMs > 0) {
+      openTimerRef.current = setTimeout(() => setOpen(true), waitMs);
+    } else {
+      setOpen(true);
+    }
+  };
 
   useEffect(() => {
     setClosing(false);
@@ -78,7 +91,7 @@ export default function ActiveSessionBar() {
     setClosing(true);
     window.dispatchEvent(new CustomEvent("dailycycle:stopping-session", { detail: true }));
     try {
-      await new Promise((r) => setTimeout(r, 250));
+      await new Promise((r) => setTimeout(r, 370));
       const iso = activeSession.date || toISO(new Date());
       const exercises = Array.isArray(activeSession.exercises)
         ? activeSession.exercises
@@ -149,21 +162,16 @@ export default function ActiveSessionBar() {
     <>
       <div
         style={{ transform: "translate3d(0, 0, 0)", WebkitTransform: "translate3d(0, 0, 0)" }}
-        className="fixed bottom-[calc(2*var(--nav-bottom)+var(--nav-height))] left-0 right-0 mx-auto z-40 w-[calc(100%-24px)] max-w-md will-change-transform"
+        className="fixed bottom-[calc(var(--nav-bottom)+var(--nav-height)+var(--nav-bottom)*0.5)] left-0 right-0 mx-auto z-40 w-[calc(100%-24px)] max-w-md will-change-transform"
       >
-        <div
-          className={`transition-transform duration-200 ${
-            hoverGrow ? "scale-[1.02]" : "hover:scale-[1.02]"
-          }`}
-        >
         <div
           role="button"
           tabIndex={0}
-          onClick={() => setOpen(true)}
+          onClick={handleOpenModal}
           onKeyDown={(e) => {
             if (e.key === "Enter" || e.key === " ") {
               e.preventDefault();
-              setOpen(true);
+              handleOpenModal();
             }
           }}
           style={{
@@ -171,7 +179,7 @@ export default function ActiveSessionBar() {
           }}
           className={`${
             closing ? "animate-session-shrink pointer-events-none" : "animate-session-grow"
-          } relative w-full rounded-2xl px-4 py-2.5 text-white shadow-xl shadow-black/20 flex items-center justify-between gap-3 active:scale-[0.99] transition-transform cursor-pointer`}
+          } relative w-full min-h-[52px] rounded-2xl px-4 py-3.5 text-white shadow-xl shadow-black/20 flex items-center justify-between gap-3 active:scale-[0.99] transition-transform cursor-pointer`}
         >
           {/* Exact circular 90° quarter-circle fillets matching BottomNav's circular cutout */}
           <svg
@@ -199,7 +207,6 @@ export default function ActiveSessionBar() {
           <span className="text-xs font-mono font-semibold text-white/90 shrink-0">
             {formatTimer(elapsedSec)}
           </span>
-        </div>
         </div>
       </div>
 

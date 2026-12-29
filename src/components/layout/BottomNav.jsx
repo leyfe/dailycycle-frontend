@@ -43,29 +43,29 @@ export default function BottomNav({ onQuickLog }) {
         {showCenter ? (
           <svg
             aria-hidden="true"
-            viewBox="0 0 108 56"
-            className="w-[108px] h-14 shrink-0"
+            viewBox="0 0 96 56"
+            className="w-[96px] h-14 shrink-0"
           >
             <path
               d={
                 isSessionVisualActive
-                  ? "M 0 0 C 8 0, 12 1, 15 5 A 39 39 0 0 0 93 5 C 96 1, 100 0, 108 0 L 108 56 L 0 56 Z"
-                  : "M 0 0 C 10 0, 14 5, 18 16 A 36 36 0 0 0 90 16 C 94 5, 98 0, 108 0 L 108 56 L 0 56 Z"
+                  ? "M 0 0 C 8 0, 12 1, 15 5 A 33 33 0 0 0 81 5 C 84 1, 88 0, 96 0 L 96 56 L 0 56 Z"
+                  : "M 0 0 C 10 0, 14 5, 18 16 A 30 30 0 0 0 78 16 C 82 5, 86 0, 96 0 L 96 56 L 0 56 Z"
               }
-              className="fill-white/95 dark:fill-neutral-900/95 transition-all duration-[260ms] ease-[cubic-bezier(0.32,0.72,0,1)]"
+              className="fill-white/95 dark:fill-neutral-900/95 transition-all duration-[380ms] ease-[cubic-bezier(0.32,0.72,0,1)]"
             />
             <path
               d={
                 isSessionVisualActive
-                  ? "M 0 0.5 C 8 0.5, 12 1, 15 5 A 39 39 0 0 0 93 5 C 96 1, 100 0.5, 108 0.5"
-                  : "M 0 0.5 C 10 0.5, 14 5, 18 16 A 36 36 0 0 0 90 16 C 94 5, 98 0.5, 108 0.5"
+                  ? "M 0 0.5 C 8 0.5, 12 1, 15 5 A 33 33 0 0 0 81 5 C 84 1, 88 0.5, 96 0.5"
+                  : "M 0 0.5 C 10 0.5, 14 5, 18 16 A 30 30 0 0 0 78 16 C 82 5, 86 0.5, 96 0.5"
               }
               fill="none"
               strokeWidth="1"
-              className="stroke-slate-200/80 dark:stroke-neutral-800 transition-all duration-[260ms] ease-[cubic-bezier(0.32,0.72,0,1)]"
+              className="stroke-slate-200/80 dark:stroke-neutral-800 transition-all duration-[380ms] ease-[cubic-bezier(0.32,0.72,0,1)]"
             />
             <path
-              d="M 0 55.5 L 108 55.5"
+              d="M 0 55.5 L 96 55.5"
               fill="none"
               strokeWidth="1"
               className="stroke-slate-200/80 dark:stroke-neutral-800"
@@ -81,20 +81,6 @@ export default function BottomNav({ onQuickLog }) {
       {showCenter && (
         <button
           type="button"
-          onMouseEnter={() => {
-            if (isSessionVisualActive) {
-              window.dispatchEvent(
-                new CustomEvent("dailycycle:hover-session", { detail: true })
-              );
-            }
-          }}
-          onMouseLeave={() => {
-            if (isSessionVisualActive) {
-              window.dispatchEvent(
-                new CustomEvent("dailycycle:hover-session", { detail: false })
-              );
-            }
-          }}
           onClick={() => {
             if (activeSession) {
               window.dispatchEvent(new CustomEvent("dailycycle:stop-session"));
@@ -110,10 +96,10 @@ export default function BottomNav({ onQuickLog }) {
                 }
               : undefined
           }
-          className={`absolute left-1/2 -translate-x-1/2 z-20 flex items-center justify-center rounded-full text-white hover:scale-105 active:scale-95 transition-all duration-[260ms] ease-[cubic-bezier(0.32,0.72,0,1)] ${
+          className={`absolute left-1/2 -translate-x-1/2 z-20 flex items-center justify-center rounded-full text-white active:scale-95 transition-all duration-[380ms] ease-[cubic-bezier(0.32,0.72,0,1)] ${
             isSessionVisualActive
               ? "-top-[22px] w-[54px] h-[54px]"
-              : "-top-[8px] w-12 h-12 shadow-lg bg-gradient-to-br from-indigo-500 via-violet-500 to-cyan-500 shadow-indigo-500/35"
+              : "-top-[8px] w-12 h-12 shadow-lg hover:scale-105 bg-gradient-to-br from-indigo-500 via-violet-500 to-cyan-500 shadow-indigo-500/35"
           }`}
         >
           {isSessionVisualActive ? (

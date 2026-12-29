@@ -1042,6 +1042,20 @@ export default function StatsPage() {
     };
   }, [bodyWeights, cutoffISO]);
 
+  const latestBodyWeight = useMemo(() => {
+    if (!Array.isArray(bodyWeights) || bodyWeights.length === 0) return null;
+    const sorted = [...bodyWeights].sort((a, b) =>
+      String(a.date || "").localeCompare(String(b.date || ""))
+    );
+    return sorted[sorted.length - 1]?.weight ?? null;
+  }, [bodyWeights]);
+
+  useEffect(() => {
+    if (latestBodyWeight != null) {
+      setWeightInput(String(latestBodyWeight));
+    }
+  }, [latestBodyWeight]);
+
   return (
     <div
       className={`min-h-screen ${
@@ -1771,10 +1785,9 @@ export default function StatsPage() {
                   value={weightInput}
                   onChange={(e) => setWeightInput(e.target.value)}
                   onKeyDown={(e) => {
-                    if (e.key === "Enter" && weightInput.trim()) {
+                    if (e.key === "Enter" && String(weightInput).trim()) {
                       logBodyWeight(weightInput);
                       toast.success(`Gewicht gespeichert: ${weightInput} kg`);
-                      setWeightInput("");
                     }
                   }}
                   className="flex-1 min-w-0 w-full h-9 px-3 rounded-xl bg-slate-100 dark:bg-neutral-800 text-sm font-semibold text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-500/40"
@@ -1784,10 +1797,9 @@ export default function StatsPage() {
                   radius="lg"
                   className="h-9 px-3.5 bg-gradient-to-r from-teal-500 to-emerald-500 text-white font-semibold text-xs shrink-0"
                   onPress={() => {
-                    if (!weightInput.trim()) return;
+                    if (!String(weightInput).trim()) return;
                     logBodyWeight(weightInput);
                     toast.success(`Gewicht gespeichert: ${weightInput} kg`);
-                    setWeightInput("");
                   }}
                 >
                   Speichern

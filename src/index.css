@@ -64,6 +64,15 @@ html, body, #root + #app-scroll */
   animation: shake 0.3s ease-in-out;
 }
 
+* {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+*::-webkit-scrollbar {
+  display: none;
+}
+
 .no-scrollbar {
   -ms-overflow-style: none;
   scrollbar-width: none;
@@ -156,11 +165,7 @@ html, body, #root + #app-scroll */
 @keyframes sessionGrow {
   0% {
     opacity: 0;
-    transform: translate3d(0, 22px, 0) scale3d(0.25, 0.7, 1);
-  }
-  65% {
-    opacity: 1;
-    transform: translate3d(0, -1px, 0) scale3d(1.01, 1.01, 1);
+    transform: translate3d(0, 42px, 0) scale3d(0.12, 0.25, 1);
   }
   100% {
     opacity: 1;
@@ -171,7 +176,7 @@ html, body, #root + #app-scroll */
 .animate-session-grow {
   transform-origin: 50% 100%;
   will-change: transform, opacity;
-  animation: sessionGrow 0.34s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: sessionGrow 0.48s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 @keyframes sessionShrink {
@@ -181,12 +186,42 @@ html, body, #root + #app-scroll */
   }
   100% {
     opacity: 0;
-    transform: translate3d(0, 22px, 0) scale3d(0.25, 0.7, 1);
+    transform: translate3d(0, 42px, 0) scale3d(0.12, 0.25, 1);
   }
 }
 
 .animate-session-shrink {
   transform-origin: 50% 100%;
   will-change: transform, opacity;
-  animation: sessionShrink 0.26s cubic-bezier(0.32, 0.72, 0, 1) both;
+  animation: sessionShrink 0.36s cubic-bezier(0.32, 0.72, 0, 1) both;
+}
+
+@keyframes exerciseExpand {
+  0% {
+    grid-template-rows: 0fr;
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  100% {
+    grid-template-rows: 1fr;
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-exercise-expand {
+  display: grid;
+  animation: exerciseExpand 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-exercise-expand > * {
+  overflow: hidden;
+  min-height: 0;
+}
+
+/* Ensure NextUI modal portals always sit above BottomNav (z-50) and sticky headers */
+section[role="dialog"],
+[data-slot="backdrop"],
+[data-slot="wrapper"] {
+  z-index: 100 !important;
 }

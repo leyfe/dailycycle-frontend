@@ -7,14 +7,13 @@ import {
   ModalBody,
   ModalFooter,
   Button,
-  Slider,
   Input,
   Textarea,
   Chip,
 } from "@nextui-org/react";
 import { toast } from "react-hot-toast";
 import * as Icons from "lucide-react";
-import { Plus, Minus, X, ChevronDown, ChevronUp, Trash2, Trophy, Check, Scale } from "lucide-react";
+import { Plus, X, ChevronDown, ChevronRight, Trophy } from "lucide-react";
 import { AppContext } from "../../context/AppContext";
 import { toISO } from "../index";
 import {
@@ -32,6 +31,71 @@ import LongTimerModal from "../gym/LongTimerModal";
 import { showConfirmToast } from "@/utils/confirmToast";
 
 const LONG_TIMER_SEC = 90 * 60; // 1,5 Stunden
+
+const MODAL_INPUT_CLASSNAMES = {
+  inputWrapper:
+    "rounded-xl border border-slate-200/80 dark:border-neutral-700/70 bg-slate-50/80 dark:bg-neutral-800/70 shadow-none data-[hover=true]:border-slate-300 dark:data-[hover=true]:border-neutral-600 group-data-[focus=true]:border-slate-400 dark:group-data-[focus=true]:border-neutral-500",
+  input: "text-sm font-medium text-slate-900 dark:text-white",
+  label: "text-xs text-slate-500 dark:text-neutral-400",
+};
+
+const DISCIPLINE_UI_ACCENT = {
+  gym: {
+    ringFocus: "focus:ring-indigo-500/40",
+    activeCell: "border-indigo-500 ring-2 ring-indigo-500/20",
+    plusBtn: "bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-500/25",
+    chipActive: "bg-indigo-500/20 border-indigo-500/40 text-indigo-500 opacity-60",
+    templateText: "text-indigo-500 dark:text-indigo-400",
+    addSetBtn: "bg-indigo-500/10 text-indigo-600 dark:text-indigo-400",
+    softBg: "bg-indigo-500/10",
+    softText: "text-indigo-500 dark:text-indigo-400",
+    hoverText: "hover:text-indigo-500",
+  },
+  free: {
+    ringFocus: "focus:ring-rose-500/40",
+    activeCell: "border-rose-500 ring-2 ring-rose-500/20",
+    plusBtn: "bg-rose-500/15 text-rose-600 dark:text-rose-400 hover:bg-rose-500/25",
+    chipActive: "bg-rose-500/20 border-rose-500/40 text-rose-500 opacity-60",
+    templateText: "text-rose-500 dark:text-rose-400",
+    addSetBtn: "bg-rose-500/10 text-rose-600 dark:text-rose-400",
+    softBg: "bg-rose-500/10",
+    softText: "text-rose-500 dark:text-rose-400",
+    hoverText: "hover:text-rose-500",
+  },
+  running: {
+    ringFocus: "focus:ring-emerald-500/40",
+    activeCell: "border-emerald-500 ring-2 ring-emerald-500/20",
+    plusBtn: "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/25",
+    chipActive: "bg-emerald-500/20 border-emerald-500/40 text-emerald-500 opacity-60",
+    templateText: "text-emerald-500 dark:text-emerald-400",
+    addSetBtn: "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400",
+    softBg: "bg-emerald-500/10",
+    softText: "text-emerald-500 dark:text-emerald-400",
+    hoverText: "hover:text-emerald-500",
+  },
+  swimming: {
+    ringFocus: "focus:ring-sky-500/40",
+    activeCell: "border-sky-500 ring-2 ring-sky-500/20",
+    plusBtn: "bg-sky-500/15 text-sky-600 dark:text-sky-400 hover:bg-sky-500/25",
+    chipActive: "bg-sky-500/20 border-sky-500/40 text-sky-500 opacity-60",
+    templateText: "text-sky-500 dark:text-sky-400",
+    addSetBtn: "bg-sky-500/10 text-sky-600 dark:text-sky-400",
+    softBg: "bg-sky-500/10",
+    softText: "text-sky-500 dark:text-sky-400",
+    hoverText: "hover:text-sky-500",
+  },
+  stretching: {
+    ringFocus: "focus:ring-amber-500/40",
+    activeCell: "border-amber-500 ring-2 ring-amber-500/20",
+    plusBtn: "bg-amber-500/15 text-amber-600 dark:text-amber-400 hover:bg-amber-500/25",
+    chipActive: "bg-amber-500/20 border-amber-500/40 text-amber-500 opacity-60",
+    templateText: "text-amber-500 dark:text-amber-400",
+    addSetBtn: "bg-amber-500/10 text-amber-600 dark:text-amber-400",
+    softBg: "bg-amber-500/10",
+    softText: "text-amber-500 dark:text-amber-400",
+    hoverText: "hover:text-amber-500",
+  },
+};
 
 const FREE_EXERCISES = [
   "Liegestütze",
@@ -70,6 +134,8 @@ export default function HabitIntensityModal({
     detectSessionPRs,
     bodyWeights,
     logBodyWeight,
+    exercisePrefs,
+    addCustomExercise,
   } = useContext(AppContext);
   const targetDate = date || activeDate || new Date();
   const targetISO = editSession?.date || toISO(targetDate);
@@ -85,7 +151,7 @@ export default function HabitIntensityModal({
   );
 
   const [discipline, setDiscipline] = useState(initialDiscipline);
-  const [intensity, setIntensity] = useState(7);
+  const [intensity, setIntensity] = useState(null);
   const [duration, setDuration] = useState("");
   const [distance, setDistance] = useState("");
   const [focus, setFocus] = useState("");
@@ -97,11 +163,45 @@ export default function HabitIntensityModal({
   const [editingDuration, setEditingDuration] = useState(false);
   const [saving, setSaving] = useState(false);
   const [liveElapsedSec, setLiveElapsedSec] = useState(0);
-  const [logMode, setLogMode] = useState("training");
+  const [showBodyWeight, setShowBodyWeight] = useState(false);
+  const [editingBw, setEditingBw] = useState(false);
   const [bwInput, setBwInput] = useState("");
   const [sheetDragY, setSheetDragY] = useState(0);
   const [showLongTimerPrompt, setShowLongTimerPrompt] = useState(false);
+  const [modalVisible, setModalVisible] = useState(false);
+  const [activeSetCell, setActiveSetCell] = useState(null);
+  const [editingSetCell, setEditingSetCell] = useState(null);
+  const [showMoreExercises, setShowMoreExercises] = useState(false);
+  const [showCustomExerciseInput, setShowCustomExerciseInput] = useState(false);
+  const moreExRef = useRef(null);
   const sheetTouchStartY = useRef(null);
+
+  useEffect(() => {
+    if (!showMoreExercises) return;
+    const onPointerDown = (e) => {
+      if (moreExRef.current && !moreExRef.current.contains(e.target)) {
+        setShowMoreExercises(false);
+      }
+    };
+    document.addEventListener("pointerdown", onPointerDown);
+    return () => document.removeEventListener("pointerdown", onPointerDown);
+  }, [showMoreExercises]);
+
+  useEffect(() => {
+    if (!isOpen) {
+      setModalVisible(false);
+      setActiveSetCell(null);
+      setEditingSetCell(null);
+      setShowMoreExercises(false);
+      setShowCustomExerciseInput(false);
+      return;
+    }
+    if (isLiveMode && !resumeActiveSession && !isEditMode) {
+      const t = setTimeout(() => setModalVisible(true), 340);
+      return () => clearTimeout(t);
+    }
+    setModalVisible(true);
+  }, [isOpen, isLiveMode, resumeActiveSession, isEditMode]);
   const autoStartedLiveRef = useRef(false);
 
   useEffect(() => {
@@ -121,6 +221,7 @@ export default function HabitIntensityModal({
   };
 
   const meta = getDisciplineMeta(discipline);
+  const accentUi = DISCIPLINE_UI_ACCENT[discipline] || DISCIPLINE_UI_ACCENT.gym;
   const IconComp = Icons[meta.icon] || Icons.Dumbbell;
 
   const activeSplitCfg = getSplitForDate
@@ -194,7 +295,7 @@ export default function HabitIntensityModal({
             }))
           : []
       );
-      setIntensity(editSession.intensity ?? 7);
+      setIntensity(editSession.intensity ?? null);
       setDuration(editSession.duration ? String(editSession.duration) : "");
       setDistance(editSession.distance != null ? String(editSession.distance) : "");
       setNotes(editSession.notes || "");
@@ -212,7 +313,7 @@ export default function HabitIntensityModal({
       setFocus(activeSession.focus || "");
       setCustomTitle(activeSession.customTitle || "");
       setExercises(Array.isArray(activeSession.exercises) ? activeSession.exercises : []);
-      setIntensity(activeSession.intensity ?? 7);
+      setIntensity(activeSession.intensity ?? null);
       setDuration(activeSession.duration ? String(activeSession.duration) : "");
       setDistance(activeSession.distance != null ? String(activeSession.distance) : "");
       setNotes(activeSession.notes || "");
@@ -231,7 +332,7 @@ export default function HabitIntensityModal({
     );
 
     const dMeta = getDisciplineMeta(disc);
-    const initIntensity = last?.intensity ?? 7;
+    const initIntensity = null;
     const initDuration =
       isLiveMode ? "" : String(last?.duration || dMeta.defaultDuration || 45);
     const initDistance =
@@ -256,12 +357,16 @@ export default function HabitIntensityModal({
     setCustomExercise("");
     setNotes("");
     setShowMore(false);
+    setShowBodyWeight(false);
+    setEditingBw(false);
     setEditingDuration(false);
-    setLogMode("training");
+    const sortedBw = Array.isArray(bodyWeights)
+      ? [...bodyWeights].sort((a, b) =>
+          String(a.date || "").localeCompare(String(b.date || ""))
+        )
+      : [];
     const latestBw =
-      Array.isArray(bodyWeights) && bodyWeights.length > 0
-        ? bodyWeights[bodyWeights.length - 1]?.weight
-        : null;
+      sortedBw.length > 0 ? sortedBw[sortedBw.length - 1]?.weight : null;
     setBwInput(latestBw != null ? String(latestBw) : "");
     autoStartedLiveRef.current = false;
 
@@ -305,7 +410,10 @@ export default function HabitIntensityModal({
   // Auto-sync every change to activeSession when in live mode
   useEffect(() => {
     if (!isOpen || !isLiveMode) return;
+    const isSameRoutineDiscipline =
+      Boolean(habit?.id) && discipline === getDisciplineMeta(habit).key;
     const resolvedName =
+      (isSameRoutineDiscipline && habit?.name) ||
       customTitle.trim() ||
       (discipline === "gym" && focus
         ? `Gym · ${focus}`
@@ -318,12 +426,13 @@ export default function HabitIntensityModal({
       id: prev?.id || `live_${Date.now()}`,
       startedAt: prev?.startedAt || Date.now(),
       date: targetISO,
+      habit_id: isSameRoutineDiscipline ? habit.id : null,
       discipline,
       focus,
       customTitle,
       habit_name: resolvedName,
       exercises,
-      intensity: Number(intensity),
+      intensity: intensity != null ? Number(intensity) : null,
       duration: duration ? Number(duration) : "",
       distance:
         discipline === "running" || discipline === "swimming"
@@ -371,30 +480,27 @@ export default function HabitIntensityModal({
     return found?.date || null;
   };
 
-  const addExercise = (name) => {
+  const addExercise = (name, { saveCustom = false } = {}) => {
     const clean = name.trim();
     if (!clean) return;
+    if (saveCustom && (discipline === "gym" || discipline === "free")) {
+      const baseList =
+        discipline === "gym" ? getExercisesForDay(focus) : FREE_EXERCISES;
+      const inBase = baseList.some((x) => x.toLowerCase() === clean.toLowerCase());
+      if (!inBase) {
+        addCustomExercise?.(discipline, clean);
+      }
+    }
     if (exercises.some((e) => e.name.toLowerCase() === clean.toLowerCase())) return;
     const setList = getLastExerciseSets(clean, discipline);
     const lastDate = getLastExerciseDate(clean);
     setExercises((list) => [{ name: clean, setList, lastDate }, ...list]);
+    setActiveSetCell({ exIdx: 0, setIdx: 0, field: "reps" });
   };
 
-  const toggleSetDone = (exIdx, setIdx) => {
-    setExercises((list) =>
-      list.map((ex, i) => {
-        if (i !== exIdx) return ex;
-        return {
-          ...ex,
-          setList: ex.setList.map((st, j) =>
-            j === setIdx ? { ...st, done: !st.done } : st
-          ),
-        };
-      })
-    );
-  };
 
   const addSetToExercise = (exIdx) => {
+    const newIdx = exercises[exIdx]?.setList?.length || 0;
     setExercises((list) =>
       list.map((ex, i) => {
         if (i !== exIdx) return ex;
@@ -402,6 +508,7 @@ export default function HabitIntensityModal({
         return { ...ex, setList: [...ex.setList, { ...last, done: false }] };
       })
     );
+    setActiveSetCell({ exIdx, setIdx: newIdx, field: "reps" });
   };
 
   const updateSetField = (exIdx, setIdx, field, val) => {
@@ -440,6 +547,120 @@ export default function HabitIntensityModal({
     );
   };
 
+  const renderSetField = (
+    exIdx,
+    setIdx,
+    field,
+    st,
+    { ariaLabel, decimal = false, placeholder, unit } = {}
+  ) => {
+    const isCellActive =
+      activeSetCell?.exIdx === exIdx &&
+      activeSetCell?.setIdx === setIdx &&
+      activeSetCell?.field === field;
+    const isCellEditing =
+      editingSetCell?.exIdx === exIdx &&
+      editingSetCell?.setIdx === setIdx &&
+      editingSetCell?.field === field;
+
+    const displayVal =
+      st[field] !== "" && st[field] != null ? st[field] : placeholder ?? "0";
+
+    if (!isCellActive) {
+      return (
+        <button
+          type="button"
+          onClick={() => {
+            setEditingSetCell(null);
+            setActiveSetCell({ exIdx, setIdx, field });
+          }}
+          aria-label={ariaLabel}
+          className="h-10 px-2.5 rounded-xl border border-slate-200/80 dark:border-neutral-700/70 bg-slate-50/80 dark:bg-neutral-800/70 flex items-center justify-center gap-1 flex-1 min-w-[60px] active:scale-[0.98] transition-all"
+        >
+          <span
+            className={`text-sm font-bold tabular-nums ${
+              st[field] !== "" && st[field] != null
+                ? "text-slate-900 dark:text-white"
+                : "text-slate-400"
+            }`}
+          >
+            {displayVal}
+          </span>
+          {unit && (
+            <span className="text-[10px] font-medium text-slate-400 select-none">
+              {unit}
+            </span>
+          )}
+        </button>
+      );
+    }
+
+    return (
+      <div
+        className={`h-10 flex items-center rounded-xl border bg-white dark:bg-neutral-900 p-1 gap-1 flex-[2.6] min-w-[164px] transition-all ${accentUi.activeCell}`}
+      >
+        {[-5, -1].map((delta) => (
+          <button
+            key={delta}
+            type="button"
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => stepSetField(exIdx, setIdx, field, delta)}
+            aria-label={`${ariaLabel} ${delta}`}
+            className="h-8 w-8 shrink-0 rounded-lg bg-slate-100 dark:bg-neutral-800 text-xs font-bold text-slate-600 dark:text-neutral-300 active:scale-90 transition-all"
+          >
+            {delta}
+          </button>
+        ))}
+
+        {isCellEditing ? (
+          <input
+            type="number"
+            inputMode={decimal ? "decimal" : "numeric"}
+            step={decimal ? "0.5" : undefined}
+            placeholder={placeholder}
+            aria-label={ariaLabel}
+            autoFocus
+            value={st[field] ?? ""}
+            onBlur={() => setEditingSetCell(null)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                setEditingSetCell(null);
+              }
+            }}
+            onChange={(e) => updateSetField(exIdx, setIdx, field, e.target.value)}
+            className="flex-1 min-w-[34px] h-8 text-center bg-transparent text-sm font-bold text-slate-900 dark:text-white tabular-nums focus:outline-none"
+          />
+        ) : (
+          <button
+            type="button"
+            onClick={() => setEditingSetCell({ exIdx, setIdx, field })}
+            aria-label={`${ariaLabel} direkt eingeben`}
+            title="Tippen für Zahleneingabe"
+            className="flex-1 min-w-[34px] h-8 flex items-center justify-center gap-0.5 rounded-md hover:bg-slate-50 dark:hover:bg-neutral-800/60"
+          >
+            <span className="text-sm font-bold text-slate-900 dark:text-white tabular-nums">
+              {displayVal}
+            </span>
+          </button>
+        )}
+
+        {[1, 5].map((delta) => (
+          <button
+            key={delta}
+            type="button"
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => stepSetField(exIdx, setIdx, field, delta)}
+            aria-label={`${ariaLabel} +${delta}`}
+            className={`h-8 w-8 shrink-0 rounded-lg text-xs font-bold active:scale-90 transition-all ${accentUi.plusBtn}`}
+          >
+            +{delta}
+          </button>
+        ))}
+      </div>
+    );
+  };
+
   const removeSetFromExercise = (exIdx, setIdx) => {
     setExercises((list) =>
       list
@@ -456,15 +677,44 @@ export default function HabitIntensityModal({
     setExercises((list) => list.filter((_, i) => i !== idx));
   };
 
-  const suggestedExercises = useMemo(
-    () =>
-      discipline === "gym"
-        ? getExercisesForDay(focus)
-        : discipline === "free"
-        ? FREE_EXERCISES
-        : [],
-    [discipline, focus]
-  );
+  const suggestedExercises = useMemo(() => {
+    if (discipline !== "gym" && discipline !== "free") return [];
+    const baseList =
+      discipline === "gym" ? getExercisesForDay(focus) : FREE_EXERCISES;
+    const customList = exercisePrefs?.custom?.[discipline] || [];
+    const hiddenSet = new Set(
+      (exercisePrefs?.hidden?.[discipline] || []).map((x) => x.toLowerCase())
+    );
+
+    const seen = new Set();
+    const combined = [];
+    for (const name of [...baseList, ...customList]) {
+      const key = String(name).trim().toLowerCase();
+      if (!key || seen.has(key) || hiddenSet.has(key)) continue;
+      seen.add(key);
+      combined.push(name);
+    }
+
+    // Häufigkeit aus bisherigen Sessions zählen (meistgewählte nach vorne)
+    const freqMap = new Map();
+    for (const s of sessions || []) {
+      for (const ex of s.exercises || []) {
+        const k = String(ex.name || "").trim().toLowerCase();
+        if (k) freqMap.set(k, (freqMap.get(k) || 0) + 1);
+      }
+    }
+
+    return combined
+      .map((name, idx) => ({
+        name,
+        idx,
+        freq: freqMap.get(name.toLowerCase()) || 0,
+      }))
+      .sort((a, b) => b.freq - a.freq || a.idx - b.idx)
+      .map((x) => x.name);
+  }, [discipline, focus, exercisePrefs, sessions]);
+
+  const quickLimit = Number(exercisePrefs?.quickLimit ?? 6);
 
   const effectiveDuration = useMemo(() => {
     if (duration !== "" && Number(duration) > 0) return Number(duration);
@@ -519,8 +769,11 @@ export default function HabitIntensityModal({
             })
           : [];
 
+      const isSameRoutineDiscipline =
+        Boolean(habit?.id) && discipline === getDisciplineMeta(habit).key;
+
       const resolvedName =
-        habit?.name ||
+        (isSameRoutineDiscipline && habit?.name) ||
         (discipline === "free" && customTitle.trim()
           ? customTitle.trim()
           : discipline === "gym" && focus
@@ -535,10 +788,10 @@ export default function HabitIntensityModal({
           : Number(duration) || 0;
 
       const payload = {
-        habit_id: habit?.id || null,
+        habit_id: isSameRoutineDiscipline ? habit.id : null,
         habit_name: resolvedName,
         discipline,
-        intensity: Number(intensity),
+        intensity: intensity != null ? Number(intensity) : null,
         duration: effectiveDur,
         distance:
           discipline === "running" || discipline === "swimming"
@@ -601,7 +854,7 @@ export default function HabitIntensityModal({
       } else {
         onClose();
         const saved = await logSession(payload);
-        if (alsoIncrement && habit?.id) {
+        if (alsoIncrement && isSameRoutineDiscipline && habit?.id) {
           await increment(habit.id, targetDate);
         }
         toast.success(`${resolvedName} gespeichert`);
@@ -624,9 +877,10 @@ export default function HabitIntensityModal({
   return (
     <>
     <Modal
-      isOpen={isOpen}
+      isOpen={modalVisible}
       onOpenChange={(open) => {
         if (!open) {
+          setModalVisible(false);
           setSheetDragY(0);
           onClose();
         }
@@ -635,6 +889,26 @@ export default function HabitIntensityModal({
       placement="bottom-center"
       backdrop="blur"
       scrollBehavior="inside"
+      motionProps={{
+        variants: {
+          enter: {
+            y: 0,
+            opacity: 1,
+            transition: {
+              duration: 0.34,
+              ease: [0.22, 1, 0.36, 1],
+            },
+          },
+          exit: {
+            y: 28,
+            opacity: 0,
+            transition: {
+              duration: 0.22,
+              ease: [0.4, 0, 1, 1],
+            },
+          },
+        },
+      }}
       className="max-w-full sm:max-w-lg m-0 sm:m-auto"
     >
       <ModalContent
@@ -677,157 +951,33 @@ export default function HabitIntensityModal({
                 <span className="w-10 h-1 rounded-full bg-slate-300 dark:bg-neutral-700" />
               </div>
               <ModalHeader className="flex items-center justify-between gap-2 px-4 pt-3 sm:pt-4 pb-2">
-              <div className="flex items-center gap-3 min-w-0">
-                <div
-                  className={`p-2 rounded-xl border shrink-0 ${
-                    logMode === "weight"
-                      ? "bg-teal-500/15 text-teal-500 border-teal-500/30"
-                      : meta.badgeClass
-                  }`}
-                >
-                  {logMode === "weight" ? <Scale size={18} /> : <IconComp size={18} />}
-                </div>
-                <div className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2 truncate">
-                  <span className="truncate">
-                    {logMode === "weight"
-                      ? "Körpergewicht"
-                      : isEditMode
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className={`p-2 rounded-xl border shrink-0 ${meta.badgeClass}`}>
+                    <IconComp size={18} />
+                  </div>
+                  <div className="text-base font-bold text-slate-900 dark:text-white truncate">
+                    {isEditMode
                       ? "Einheit bearbeiten"
-                      : habit?.name || "Training loggen"}
-                  </span>
-                  {isLiveMode && logMode === "training" && (
-                    <span className={`text-xs font-mono px-2 py-0.5 rounded-full border shrink-0 ${meta.badgeClass}`}>
-                      {formatElapsed(liveElapsedSec)}
-                    </span>
-                  )}
+                      : habit?.name && discipline === getDisciplineMeta(habit).key
+                      ? habit.name
+                      : discipline === "free"
+                      ? "Freies Training"
+                      : meta.label}
+                  </div>
                 </div>
-              </div>
-              {!isEditMode && (
-                <button
-                  type="button"
-                  onClick={() =>
-                    setLogMode((m) => (m === "weight" ? "training" : "weight"))
-                  }
-                  className={`px-2.5 py-1 rounded-full text-xs font-semibold border shrink-0 flex items-center gap-1 transition-all ${
-                    logMode === "weight"
-                      ? "bg-teal-500 text-white border-transparent shadow-sm"
-                      : "bg-slate-100 dark:bg-neutral-800 text-slate-600 dark:text-neutral-300 border-slate-200 dark:border-neutral-700"
-                  }`}
-                >
-                  <Scale size={12} />
-                  <span>{logMode === "weight" ? "Training" : "Gewicht"}</span>
-                </button>
-              )}
+                {isLiveMode && (
+                  <span
+                    className={`text-xs font-mono font-semibold px-2.5 py-1 rounded-full border shrink-0 ${meta.badgeClass}`}
+                  >
+                    {formatElapsed(liveElapsedSec)}
+                  </span>
+                )}
               </ModalHeader>
             </div>
 
-            {logMode === "weight" ? (
-              <>
-                <ModalBody className="space-y-4 px-4 pt-2 pb-2">
-                  <p className="text-xs text-slate-500 dark:text-neutral-400">
-                    Aktuelles Körpergewicht für {targetISO} eintragen:
-                  </p>
-                  <div className="flex items-center justify-between gap-2 py-2">
-                    <div className="flex items-center gap-1">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setBwInput((v) =>
-                            String(Math.max(20, Number((Number(v || 75) - 0.5).toFixed(1))))
-                          )
-                        }
-                        className="h-10 px-2.5 rounded-xl bg-slate-100 dark:bg-neutral-800 text-xs font-bold text-slate-600 dark:text-neutral-300 active:scale-90 transition-transform"
-                      >
-                        -0.5
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setBwInput((v) =>
-                            String(Math.max(20, Number((Number(v || 75) - 0.1).toFixed(1))))
-                          )
-                        }
-                        className="h-10 px-2.5 rounded-xl bg-slate-100 dark:bg-neutral-800 text-xs font-bold text-slate-600 dark:text-neutral-300 active:scale-90 transition-transform"
-                      >
-                        -0.1
-                      </button>
-                    </div>
-                    <div className="flex items-baseline gap-1">
-                      <input
-                        type="number"
-                        step="0.1"
-                        inputMode="decimal"
-                        aria-label="Körpergewicht in kg"
-                        placeholder="75.0"
-                        value={bwInput}
-                        onChange={(e) => setBwInput(e.target.value)}
-                        className="w-20 h-11 text-center bg-transparent text-2xl font-bold text-slate-900 dark:text-white tabular-nums focus:outline-none"
-                      />
-                      <span className="text-xs font-semibold text-slate-400">kg</span>
-                    </div>
-                    <div className="flex items-center gap-1">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setBwInput((v) =>
-                            String(Number((Number(v || 75) + 0.1).toFixed(1)))
-                          )
-                        }
-                        className="h-10 px-2.5 rounded-xl bg-teal-500/15 text-xs font-bold text-teal-600 dark:text-teal-400 active:scale-90 transition-transform"
-                      >
-                        +0.1
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setBwInput((v) =>
-                            String(Number((Number(v || 75) + 0.5).toFixed(1)))
-                          )
-                        }
-                        className="h-10 px-2.5 rounded-xl bg-teal-500/15 text-xs font-bold text-teal-600 dark:text-teal-400 active:scale-90 transition-transform"
-                      >
-                        +0.5
-                      </button>
-                    </div>
-                  </div>
-                </ModalBody>
-                <ModalFooter className="flex items-center justify-end gap-2 px-4 pb-5">
-                  <Button
-                    variant="light"
-                    onPress={() => {
-                      if (autoStartedLiveRef.current && !(exercises?.length > 0)) {
-                        discardActiveSession();
-                      }
-                      closeModal();
-                    }}
-                  >
-                    Abbrechen
-                  </Button>
-                  <Button
-                    className="bg-gradient-to-r from-teal-500 to-emerald-500 text-white font-semibold shadow-md"
-                    onPress={() => {
-                      const val = Number(String(bwInput).replace(",", "."));
-                      if (!val || Number.isNaN(val) || val <= 0) {
-                        toast.error("Bitte gültiges Gewicht eingeben");
-                        return;
-                      }
-                      logBodyWeight(val, targetISO);
-                      if (autoStartedLiveRef.current && !(exercises?.length > 0)) {
-                        discardActiveSession();
-                      }
-                      toast.success(`Gewicht gespeichert: ${val.toFixed(1)} kg`);
-                      closeModal();
-                    }}
-                  >
-                    Gewicht speichern
-                  </Button>
-                </ModalFooter>
-              </>
-            ) : (
-              <>
-            <ModalBody className="space-y-4 px-4 pt-1">
-              {/* Disziplin-Wahl */}
-              {!habit && (
+            <ModalBody className="space-y-3 px-4 pt-0 pb-2">
+              {/* Trainingsart-Bereich (Disziplin + Split / Laufart / Fokus als eigene Einheit) */}
+              <div className="rounded-2xl bg-slate-100/75 dark:bg-neutral-800/55 p-2.5 space-y-2.5">
                 <div className="grid grid-cols-5 gap-1">
                   {DISCIPLINE_LIST.map((d) => {
                     const DIcon = Icons[d.icon] || Icons.Dumbbell;
@@ -837,125 +987,214 @@ export default function HabitIntensityModal({
                         key={d.key}
                         type="button"
                         onClick={() => handleDisciplineSwitch(d.key)}
-                        className={`flex flex-col items-center gap-1 py-2 px-0.5 min-w-0 rounded-xl border text-[11px] font-semibold transition-all ${
+                        className={`flex flex-col items-center gap-1 py-2 px-0.5 min-w-0 rounded-xl border text-[11px] font-semibold transition-all active:scale-95 ${
                           active
-                            ? `${d.badgeClass} shadow-sm`
-                            : "border-slate-200 dark:border-neutral-800 text-slate-500 dark:text-neutral-400"
+                            ? `bg-gradient-to-br ${d.btnGradient} text-white border-transparent shadow-md`
+                            : "bg-white/75 dark:bg-neutral-900/50 border-slate-200/80 dark:border-neutral-700/60 text-slate-500 dark:text-neutral-400"
                         }`}
                       >
                         <DIcon size={16} />
-                        <span className="truncate max-w-full">{d.label}</span>
+                        <span className="truncate max-w-full">
+                          {d.key === "running"
+                            ? "Run"
+                            : d.key === "swimming"
+                            ? "Swim"
+                            : d.label}
+                        </span>
                       </button>
                     );
                   })}
                 </div>
-              )}
 
-              {/* Split-Tag / Fokus */}
-              {focusChoices.length > 0 && (
-                <div className="flex flex-wrap gap-1.5">
-                  {focusChoices.map((opt) => {
-                    const active = focus === opt;
-                    return (
-                      <button
-                        key={opt}
-                        type="button"
-                        onClick={() => setFocus(opt)}
-                        className={`px-3 py-1 rounded-full text-xs font-semibold transition-all active:scale-95 ${
-                          active
-                            ? `bg-gradient-to-r ${meta.btnGradient} text-white shadow-sm`
-                            : "bg-slate-100 dark:bg-neutral-800 text-slate-600 dark:text-neutral-300"
-                        }`}
-                      >
-                        {opt}
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
+                  {focusChoices.length > 0 && (
+                    <div
+                      style={{
+                        maskImage:
+                          "linear-gradient(to right, black calc(100% - 16px), transparent)",
+                        WebkitMaskImage:
+                          "linear-gradient(to right, black calc(100% - 16px), transparent)",
+                      }}
+                      className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pr-4"
+                    >
+                      {focusChoices.map((opt) => {
+                        const active = focus === opt;
+                        return (
+                          <button
+                            key={opt}
+                            type="button"
+                            onClick={() => setFocus(opt)}
+                            className={`shrink-0 whitespace-nowrap px-2.5 py-1.5 rounded-xl text-xs border inline-flex items-center gap-1.5 transition-all active:scale-95 ${
+                              active
+                                ? `${meta.badgeClass} font-semibold shadow-sm`
+                                : "bg-white dark:bg-neutral-900/70 border-slate-200 dark:border-neutral-700 font-medium text-slate-600 dark:text-neutral-300"
+                            }`}
+                          >
+                            {active && (
+                              <span className={`w-1.5 h-1.5 rounded-full ${meta.dotClass} shrink-0`} />
+                            )}
+                            <span>{opt}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+              </div>
 
-              {/* Freies Training: Titel */}
-              {discipline === "free" && !habit && (
-                <Input
-                  size="sm"
-                  variant="bordered"
-                  placeholder="Optionaler Titel (z. B. Freeletics, Urlaubs-Workout…)"
-                  value={customTitle}
-                  onValueChange={setCustomTitle}
-                />
-              )}
+              {/* Schnelle Übungen (sticky beim Scrollen, klar getrennt vom Split) */}
+              {(discipline === "gym" || discipline === "free") && (() => {
+                const addedSet = new Set(
+                  exercises.map((e) => e.name.toLowerCase())
+                );
+                const availableAll = suggestedExercises.filter(
+                  (name) => !addedSet.has(name.toLowerCase())
+                );
+                const stripItems =
+                  quickLimit > 0
+                    ? availableAll.slice(0, quickLimit)
+                    : availableAll;
+                const dropdownItems =
+                  quickLimit > 0 ? availableAll.slice(quickLimit) : [];
 
-              {/* Schnelle Übungen (1 kompakte Zeile pro Übung) */}
-              {(discipline === "gym" || discipline === "free") && (
-                <div className="space-y-2.5">
-                  {/* Quick-Pick Chips */}
-                  <div className="flex flex-wrap gap-1.5">
-                    {suggestedExercises.map((exName) => {
-                      const added = exercises.some(
-                        (e) => e.name.toLowerCase() === exName.toLowerCase()
-                      );
-                      return (
+                return (
+                  <div className="space-y-1.5">
+                    <div className="sticky top-0 z-20 -mx-4 px-4 pt-1.5 pb-1.5 bg-white dark:bg-neutral-900 space-y-2">
+                      <div className="flex items-center gap-1.5">
+                        <div
+                          style={{
+                            maskImage:
+                              "linear-gradient(to right, black calc(100% - 20px), transparent)",
+                            WebkitMaskImage:
+                              "linear-gradient(to right, black calc(100% - 20px), transparent)",
+                          }}
+                          className="flex items-center gap-1.5 overflow-x-auto no-scrollbar flex-1 min-w-0 py-0.5 pr-5"
+                        >
+                          {stripItems.map((exName) => (
+                            <button
+                              key={exName}
+                              type="button"
+                              onClick={() => addExercise(exName)}
+                              className="shrink-0 whitespace-nowrap px-2.5 py-1.5 rounded-xl text-xs font-medium border bg-slate-50 dark:bg-neutral-800 border-slate-200 dark:border-neutral-700 text-slate-700 dark:text-neutral-200 active:scale-95 transition-transform"
+                            >
+                              + {exName}
+                            </button>
+                          ))}
+                        </div>
+
+                        {dropdownItems.length > 0 && (
+                          <div ref={moreExRef} className="relative shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => setShowMoreExercises((v) => !v)}
+                              aria-label="Weitere Übungen"
+                              aria-expanded={showMoreExercises}
+                              className={`h-8 px-2 rounded-xl text-xs font-medium border inline-flex items-center gap-1 transition-all active:scale-95 ${
+                                showMoreExercises
+                                  ? accentUi.chipActive
+                                  : "bg-slate-50 dark:bg-neutral-800 border-slate-200 dark:border-neutral-700 text-slate-600 dark:text-neutral-300"
+                              }`}
+                            >
+                              <span>+{dropdownItems.length}</span>
+                              <ChevronDown
+                                size={13}
+                                className={`transition-transform ${
+                                  showMoreExercises ? "rotate-180" : ""
+                                }`}
+                              />
+                            </button>
+
+                            {showMoreExercises && (
+                              <div className="absolute right-0 top-full mt-1.5 z-40 min-w-[200px] max-w-[250px] max-h-56 overflow-y-auto rounded-2xl bg-white/95 dark:bg-neutral-900/95 backdrop-blur-xl border border-slate-200/80 dark:border-neutral-700/80 shadow-xl p-1.5 space-y-0.5">
+                                {dropdownItems.map((exName) => (
+                                  <button
+                                    key={exName}
+                                    type="button"
+                                    onClick={() => {
+                                      addExercise(exName);
+                                      setShowMoreExercises(false);
+                                    }}
+                                    className="w-full text-left px-2.5 py-2 rounded-xl text-xs font-medium text-slate-700 dark:text-neutral-200 hover:bg-slate-100 dark:hover:bg-neutral-800 active:scale-[0.98] transition-all flex items-center gap-1.5"
+                                  >
+                                    <Plus size={12} className="text-slate-400 shrink-0" />
+                                    <span className="truncate">{exName}</span>
+                                  </button>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+                        )}
+
                         <button
-                          key={exName}
                           type="button"
-                          onClick={() => addExercise(exName)}
-                          disabled={added}
-                          className={`px-3 py-1.5 rounded-xl text-xs font-medium border transition-all active:scale-95 ${
-                            added
-                              ? "bg-indigo-500/20 border-indigo-500/40 text-indigo-500 opacity-60"
-                              : "bg-slate-50 dark:bg-neutral-800 border-slate-200 dark:border-neutral-700 text-slate-700 dark:text-neutral-200"
+                          onClick={() => setShowCustomExerciseInput((v) => !v)}
+                          aria-label="Eigene Übung anlegen"
+                          aria-expanded={showCustomExerciseInput}
+                          className={`h-8 w-8 rounded-xl border flex items-center justify-center shrink-0 transition-all active:scale-95 ${
+                            showCustomExerciseInput
+                              ? accentUi.chipActive
+                              : "bg-slate-50 dark:bg-neutral-800 border-slate-200 dark:border-neutral-700 text-slate-600 dark:text-neutral-300"
                           }`}
                         >
-                          + {exName}
+                          <Plus
+                            size={15}
+                            className={`transition-transform ${
+                              showCustomExerciseInput ? "rotate-45" : ""
+                            }`}
+                          />
                         </button>
-                      );
-                    })}
-                  </div>
+                      </div>
 
-                  {/* Eigene Übung */}
-                  <div className="flex gap-1.5">
-                    <Input
-                      size="sm"
-                      variant="bordered"
-                      placeholder="Eigene Übung (z. B. Dips)…"
-                      value={customExercise}
-                      onValueChange={setCustomExercise}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter") {
-                          e.preventDefault();
-                          addExercise(customExercise);
-                          setCustomExercise("");
-                        }
-                      }}
-                    />
-                    <Button
-                      isIconOnly
-                      size="sm"
-                      variant="flat"
-                      onPress={() => {
-                        addExercise(customExercise);
-                        setCustomExercise("");
-                      }}
-                    >
-                      <Plus size={16} />
-                    </Button>
-                  </div>
+                      {showCustomExerciseInput && (
+                        <div className="animate-exercise-expand">
+                          <div className="flex items-center gap-1.5 pt-0.5">
+                            <Input
+                              size="sm"
+                              variant="bordered"
+                              autoFocus
+                              placeholder="Neue Übung (z. B. Dips)…"
+                              value={customExercise}
+                              onValueChange={setCustomExercise}
+                              classNames={MODAL_INPUT_CLASSNAMES}
+                              onKeyDown={(e) => {
+                                if (e.key === "Enter") {
+                                  e.preventDefault();
+                                  if (customExercise.trim()) {
+                                    addExercise(customExercise, { saveCustom: true });
+                                    setCustomExercise("");
+                                    setShowCustomExerciseInput(false);
+                                  }
+                                }
+                              }}
+                              className="flex-1 min-w-0"
+                            />
+                            <Button
+                              size="sm"
+                              variant="flat"
+                              onPress={() => {
+                                if (!customExercise.trim()) return;
+                                addExercise(customExercise, { saveCustom: true });
+                                setCustomExercise("");
+                                setShowCustomExerciseInput(false);
+                              }}
+                              className="shrink-0 font-semibold"
+                            >
+                              Hinzufügen
+                            </Button>
+                          </div>
+                        </div>
+                      )}
+                    </div>
 
                   {/* Flache, offene Satz-für-Satz-Liste (ohne Box-in-Box) */}
                   {exercises.length > 0 && (
                     <div className="divide-y divide-slate-200/70 dark:divide-neutral-800">
                       {exercises.map((ex, exIdx) => (
-                        <div key={ex.name} className="py-3 first:pt-1 space-y-2">
+                        <div key={ex.name} className="animate-exercise-expand">
+                          <div className="py-2.5 first:pt-0.5 space-y-2">
                           <div className="flex items-center justify-between gap-2">
                             <div className="min-w-0">
                               <span className="text-sm font-bold text-slate-900 dark:text-white truncate block">
                                 {ex.name}
                               </span>
-                              {ex.lastDate && (
-                                <span className="text-[10px] text-indigo-500 dark:text-indigo-400 font-medium">
-                                  Vorlage vom {ex.lastDate}
-                                </span>
-                              )}
                             </div>
                             <div className="flex items-center gap-2 shrink-0">
                               <button
@@ -969,148 +1208,34 @@ export default function HabitIntensityModal({
                             </div>
                           </div>
 
-                          <div className="divide-y divide-slate-100 dark:divide-neutral-800/80">
+                          <div className="space-y-1.5">
                             {(ex.setList || []).map((st, setIdx) => (
                               <div
                                 key={setIdx}
-                                className={`flex items-center justify-between gap-1.5 py-2 first:pt-0.5 last:pb-0.5 rounded-lg transition-colors ${
-                                  st.done ? "bg-emerald-500/10 px-1.5 -mx-1.5" : ""
-                                }`}
+                                className="flex items-center gap-1.5"
                               >
-                                <button
-                                  type="button"
-                                  onClick={() => toggleSetDone(exIdx, setIdx)}
-                                  aria-label={`Satz ${setIdx + 1} abhaken`}
-                                  className={`w-6 h-6 rounded-lg text-[11px] font-bold shrink-0 flex items-center justify-center transition-all active:scale-90 ${
-                                    st.done
-                                      ? "bg-emerald-500 text-white shadow-sm"
-                                      : "bg-slate-100 dark:bg-neutral-800 text-slate-400 hover:text-slate-600"
-                                  }`}
-                                >
-                                  {st.done ? <Check size={12} strokeWidth={3} /> : `${setIdx + 1}`}
-                                </button>
+                                <span className="w-4 text-[11px] font-semibold tabular-nums text-slate-400 text-center shrink-0">
+                                  {setIdx + 1}.
+                                </span>
 
-                                {discipline === "free" ? (
-                                  /* Free training: -5 / -1 / value / +1 / +5 */
-                                  <div className="flex items-center justify-between gap-1 flex-1 min-w-0">
-                                    <div className="flex items-center gap-1">
-                                      <button
-                                        type="button"
-                                        onClick={() => stepSetField(exIdx, setIdx, "reps", -5)}
-                                        className="h-7 px-2 rounded-lg bg-slate-100 dark:bg-neutral-800 text-[11px] font-bold text-slate-600 dark:text-neutral-300 active:scale-90 transition-transform"
-                                      >
-                                        -5
-                                      </button>
-                                      <button
-                                        type="button"
-                                        onClick={() => stepSetField(exIdx, setIdx, "reps", -1)}
-                                        className="h-7 px-2 rounded-lg bg-slate-100 dark:bg-neutral-800 text-[11px] font-bold text-slate-600 dark:text-neutral-300 active:scale-90 transition-transform"
-                                      >
-                                        -1
-                                      </button>
-                                    </div>
+                                {renderSetField(exIdx, setIdx, "reps", st, {
+                                  ariaLabel: "Wiederholungen",
+                                  unit: "Wdh",
+                                })}
 
-                                    <input
-                                      type="number"
-                                      inputMode="numeric"
-                                      aria-label="Wiederholungen"
-                                      value={st.reps}
-                                      onChange={(e) =>
-                                        updateSetField(exIdx, setIdx, "reps", e.target.value)
-                                      }
-                                      className="w-11 h-7 text-center bg-transparent text-sm font-bold text-slate-900 dark:text-white tabular-nums focus:outline-none"
-                                    />
-
-                                    <div className="flex items-center gap-1">
-                                      <button
-                                        type="button"
-                                        onClick={() => stepSetField(exIdx, setIdx, "reps", 1)}
-                                        className="h-7 px-2 rounded-lg bg-indigo-500/15 text-[11px] font-bold text-indigo-600 dark:text-indigo-400 active:scale-90 transition-transform"
-                                      >
-                                        +1
-                                      </button>
-                                      <button
-                                        type="button"
-                                        onClick={() => stepSetField(exIdx, setIdx, "reps", 5)}
-                                        className="h-7 px-2 rounded-lg bg-indigo-500/15 text-[11px] font-bold text-indigo-600 dark:text-indigo-400 active:scale-90 transition-transform"
-                                      >
-                                        +5
-                                      </button>
-                                    </div>
-                                  </div>
-                                ) : (
-                                  /* Gym: Wdh | kg separated by a clean vertical divider */
-                                  <div className="flex items-center justify-between gap-1.5 flex-1 min-w-0">
-                                    <div className="flex items-center gap-0.5">
-                                      <button
-                                        type="button"
-                                        onClick={() => stepSetField(exIdx, setIdx, "reps", -1)}
-                                        aria-label="Wdh -1"
-                                        className="w-7 h-7 rounded-lg bg-slate-100 dark:bg-neutral-800 text-slate-600 dark:text-neutral-300 flex items-center justify-center active:scale-90 transition-transform"
-                                      >
-                                        <Minus size={12} />
-                                      </button>
-                                      <input
-                                        type="number"
-                                        inputMode="numeric"
-                                        aria-label="Wiederholungen"
-                                        value={st.reps}
-                                        onChange={(e) =>
-                                          updateSetField(exIdx, setIdx, "reps", e.target.value)
-                                        }
-                                        className="w-8 h-7 text-center bg-transparent text-sm font-bold text-slate-900 dark:text-white tabular-nums focus:outline-none"
-                                      />
-                                      <button
-                                        type="button"
-                                        onClick={() => stepSetField(exIdx, setIdx, "reps", 1)}
-                                        aria-label="Wdh +1"
-                                        className="w-7 h-7 rounded-lg bg-slate-100 dark:bg-neutral-800 text-slate-600 dark:text-neutral-300 flex items-center justify-center active:scale-90 transition-transform"
-                                      >
-                                        <Plus size={12} />
-                                      </button>
-                                    </div>
-
-                                    <div className="h-4 w-px bg-slate-200 dark:bg-neutral-700/80 shrink-0" />
-
-                                    <div className="flex items-center gap-0.5">
-                                      <button
-                                        type="button"
-                                        onClick={() => stepSetField(exIdx, setIdx, "weight", -2.5)}
-                                        aria-label="kg -2.5"
-                                        className="w-7 h-7 rounded-lg bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 flex items-center justify-center active:scale-90 transition-transform"
-                                      >
-                                        <Minus size={12} />
-                                      </button>
-                                      <input
-                                        type="number"
-                                        inputMode="decimal"
-                                        step="0.5"
-                                        placeholder="0"
-                                        aria-label="Gewicht in kg"
-                                        value={st.weight ?? ""}
-                                        onChange={(e) =>
-                                          updateSetField(exIdx, setIdx, "weight", e.target.value)
-                                        }
-                                        className="w-10 h-7 text-center bg-transparent text-sm font-bold text-slate-900 dark:text-white tabular-nums focus:outline-none"
-                                      />
-                                      <button
-                                        type="button"
-                                        onClick={() => stepSetField(exIdx, setIdx, "weight", 2.5)}
-                                        aria-label="kg +2.5"
-                                        className="w-7 h-7 rounded-lg bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 flex items-center justify-center active:scale-90 transition-transform"
-                                      >
-                                        <Plus size={12} />
-                                      </button>
-                                      <span className="text-[10px] text-slate-400 ml-0.5">kg</span>
-                                    </div>
-                                  </div>
-                                )}
+                                {discipline !== "free" &&
+                                  renderSetField(exIdx, setIdx, "weight", st, {
+                                    ariaLabel: "Gewicht in kg",
+                                    decimal: true,
+                                    placeholder: "0",
+                                    unit: "kg",
+                                  })}
 
                                 <button
                                   type="button"
                                   onClick={() => removeSetFromExercise(exIdx, setIdx)}
                                   aria-label="Satz entfernen"
-                                  className="text-slate-400 hover:text-rose-500 p-1 shrink-0"
+                                  className="w-5 text-slate-400 hover:text-rose-500 p-0.5 flex items-center justify-center shrink-0"
                                 >
                                   <X size={13} />
                                 </button>
@@ -1121,16 +1246,18 @@ export default function HabitIntensityModal({
                           <button
                             type="button"
                             onClick={() => addSetToExercise(exIdx)}
-                            className="w-full py-1.5 rounded-lg bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 text-xs font-semibold active:scale-[0.98] transition-transform"
+                            className={`w-full py-2.5 rounded-xl text-xs font-semibold active:scale-[0.98] transition-transform ${accentUi.addSetBtn}`}
                           >
                             + Satz
                           </button>
+                          </div>
                         </div>
                       ))}
                     </div>
                   )}
-                </div>
-              )}
+                  </div>
+                );
+              })()}
 
               {/* Laufen / Schwimmen: Distanz & Session-Timer (antippbar zum Anpassen) */}
               {(discipline === "running" || discipline === "swimming") && (
@@ -1145,6 +1272,7 @@ export default function HabitIntensityModal({
                       onValueChange={setDistance}
                       variant="bordered"
                       size="sm"
+                      classNames={MODAL_INPUT_CLASSNAMES}
                     />
                     {isLiveMode && !editingDuration && duration === "" ? (
                       <button
@@ -1174,13 +1302,14 @@ export default function HabitIntensityModal({
                         variant="bordered"
                         size="sm"
                         autoFocus={editingDuration}
+                        classNames={MODAL_INPUT_CLASSNAMES}
                       />
                     )}
                   </div>
                   {livePace && (
-                    <div className="flex items-center justify-between px-3 py-1.5 rounded-xl bg-indigo-500/10 text-xs">
+                    <div className={`flex items-center justify-between px-3 py-1.5 rounded-xl text-xs ${accentUi.softBg}`}>
                       <span className="text-slate-600 dark:text-neutral-300">Pace</span>
-                      <span className="font-bold text-indigo-500 dark:text-indigo-400">
+                      <span className={`font-bold ${accentUi.softText}`}>
                         {livePace}
                       </span>
                     </div>
@@ -1188,68 +1317,197 @@ export default function HabitIntensityModal({
                 </div>
               )}
 
-              {/* Details (Dauer, RPE, Notiz) eingeklappt für schnelles Loggen */}
+              {/* Details eingeklappt für schnelles Loggen */}
               <button
                 type="button"
                 onClick={() => setShowMore((v) => !v)}
-                className="flex items-center gap-1 text-xs font-medium text-slate-500 dark:text-neutral-400 hover:text-indigo-500"
+                className={`flex items-center gap-1 text-xs font-medium text-slate-500 dark:text-neutral-400 ${accentUi.hoverText}`}
               >
-                {showMore ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
-                <span>Details (Dauer, RPE, Notiz)</span>
+                <ChevronRight
+                  size={14}
+                  className={`transition-transform ${showMore ? "rotate-90" : ""}`}
+                />
+                <span>Details</span>
               </button>
 
               {showMore && (
-                <div className="space-y-3 pt-1">
-                  {discipline !== "running" && discipline !== "swimming" && (
-                    <Input
-                      type="number"
-                      min={1}
-                      label="Dauer (Minuten)"
-                      value={duration}
-                      onValueChange={setDuration}
+                <div className="animate-exercise-expand">
+                  <div className="space-y-3 pt-1">
+                    {discipline !== "running" && discipline !== "swimming" && (
+                      isLiveMode && !editingDuration && duration === "" ? (
+                        <button
+                          type="button"
+                          onClick={() => setEditingDuration(true)}
+                          className="w-full h-11 rounded-xl px-3 border border-slate-200/80 dark:border-neutral-700/70 bg-slate-50/80 dark:bg-neutral-800/70 text-left flex items-center justify-between active:scale-[0.99] transition-transform"
+                        >
+                          <span className="text-xs text-slate-500 dark:text-neutral-400">Dauer</span>
+                          <span className="text-sm font-bold font-mono text-slate-900 dark:text-white">
+                            {formatElapsed(liveElapsedSec)}
+                          </span>
+                        </button>
+                      ) : (
+                        <Input
+                          type="number"
+                          min={1}
+                          label="Dauer (Minuten)"
+                          autoFocus={editingDuration}
+                          onBlur={() => {
+                            if (!duration) setEditingDuration(false);
+                          }}
+                          endContent={
+                            isLiveMode && duration ? (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setDuration("");
+                                  setEditingDuration(false);
+                                }}
+                                className="text-[11px] font-semibold text-slate-400 hover:text-rose-500 shrink-0"
+                              >
+                                Timer
+                              </button>
+                            ) : null
+                          }
+                          value={duration}
+                          onValueChange={setDuration}
+                          variant="bordered"
+                          size="sm"
+                          classNames={MODAL_INPUT_CLASSNAMES}
+                        />
+                      )
+                    )}
+                    <Textarea
+                      label="Notiz (optional)"
+                      value={notes}
+                      onValueChange={setNotes}
                       variant="bordered"
+                      minRows={2}
+                      maxRows={3}
                       size="sm"
-                    />
-                  )}
-                  <div>
-                    <div className="flex items-center justify-between mb-1">
-                      <span className="text-xs text-slate-500 dark:text-neutral-400">
-                        Belastung (RPE)
-                      </span>
-                      <span className="text-xs font-bold text-indigo-500">
-                        {intensity}/10
-                      </span>
-                    </div>
-                    <Slider
-                      size="sm"
-                      minValue={1}
-                      maxValue={10}
-                      step={1}
-                      value={intensity}
-                      onChange={setIntensity}
-                      color="secondary"
-                      aria-label="Intensität"
+                      classNames={MODAL_INPUT_CLASSNAMES}
                     />
                   </div>
-                  <Textarea
-                    label="Notiz (optional)"
-                    value={notes}
-                    onValueChange={setNotes}
-                    variant="bordered"
-                    minRows={2}
-                    maxRows={3}
-                    size="sm"
+                </div>
+              )}
+
+              {!isEditMode && (
+                <button
+                  type="button"
+                  onClick={() => setShowBodyWeight((v) => !v)}
+                  className={`flex items-center gap-1 text-xs font-medium text-slate-500 dark:text-neutral-400 ${accentUi.hoverText}`}
+                >
+                  <ChevronRight
+                    size={14}
+                    className={`transition-transform ${showBodyWeight ? "rotate-90" : ""}`}
                   />
+                  <span>Gewicht{bwInput ? ` (${bwInput} kg)` : ""}</span>
+                </button>
+              )}
+
+              {showBodyWeight && !isEditMode && (
+                <div className="animate-exercise-expand">
+                  <div className="space-y-2 pt-0.5">
+                    <div className={`h-10 flex items-center rounded-xl border bg-white dark:bg-neutral-900 p-1 gap-1 ${accentUi.activeCell}`}>
+                      {[-0.5, -0.1].map((delta) => (
+                        <button
+                          key={delta}
+                          type="button"
+                          onMouseDown={(e) => e.preventDefault()}
+                          onClick={() =>
+                            setBwInput((v) =>
+                              String(
+                                Math.max(
+                                  20,
+                                  Number((Number(v || 75) + delta).toFixed(1))
+                                )
+                              )
+                            )
+                          }
+                          className="h-8 px-2.5 shrink-0 rounded-lg bg-slate-100 dark:bg-neutral-800 text-xs font-bold text-slate-600 dark:text-neutral-300 active:scale-90 transition-all"
+                        >
+                          {delta}
+                        </button>
+                      ))}
+
+                      {editingBw ? (
+                        <input
+                          type="number"
+                          step="0.1"
+                          inputMode="decimal"
+                          aria-label="Körpergewicht in kg"
+                          placeholder="75.0"
+                          autoFocus
+                          value={bwInput}
+                          onBlur={() => setEditingBw(false)}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter") {
+                              e.preventDefault();
+                              setEditingBw(false);
+                            }
+                          }}
+                          onChange={(e) => setBwInput(e.target.value)}
+                          className="flex-1 min-w-[48px] h-8 text-center bg-transparent text-sm font-bold text-slate-900 dark:text-white tabular-nums focus:outline-none"
+                        />
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => setEditingBw(true)}
+                          aria-label="Körpergewicht direkt eingeben"
+                          className="flex-1 min-w-[48px] h-8 flex items-center justify-center gap-1 rounded-md hover:bg-slate-50 dark:hover:bg-neutral-800/60"
+                        >
+                          <span className="text-sm font-bold text-slate-900 dark:text-white tabular-nums">
+                            {bwInput || "75.0"}
+                          </span>
+                          <span className="text-[10px] font-medium text-slate-400">
+                            kg
+                          </span>
+                        </button>
+                      )}
+
+                      {[0.1, 0.5].map((delta) => (
+                        <button
+                          key={delta}
+                          type="button"
+                          onMouseDown={(e) => e.preventDefault()}
+                          onClick={() =>
+                            setBwInput((v) =>
+                              String(Number((Number(v || 75) + delta).toFixed(1)))
+                            )
+                          }
+                          className={`h-8 px-2.5 shrink-0 rounded-lg text-xs font-bold active:scale-90 transition-all ${accentUi.plusBtn}`}
+                        >
+                          +{delta}
+                        </button>
+                      ))}
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const val = Number(String(bwInput).replace(",", "."));
+                        if (!val || Number.isNaN(val) || val <= 0) {
+                          toast.error("Bitte gültiges Gewicht eingeben");
+                          return;
+                        }
+                        logBodyWeight(val, targetISO);
+                        toast.success(`Gewicht gespeichert: ${val.toFixed(1)} kg`);
+                        setEditingBw(false);
+                        setShowBodyWeight(false);
+                      }}
+                      className={`w-full py-2.5 rounded-xl text-xs font-semibold active:scale-[0.98] transition-transform ${accentUi.addSetBtn}`}
+                    >
+                      Gewicht speichern
+                    </button>
+                  </div>
                 </div>
               )}
             </ModalBody>
 
-            <ModalFooter className="flex items-center justify-between gap-2 px-4 pb-5">
+            <ModalFooter className="flex items-center justify-end gap-2 px-4 pb-5">
               {isLiveMode ? (
-                <button
-                  type="button"
-                  aria-label="Session verwerfen"
-                  onClick={() => {
+                <Button
+                  variant="light"
+                  onPress={() => {
                     showConfirmToast({
                       id: "discard-session-confirm",
                       title: "Laufende Session verwerfen?",
@@ -1267,30 +1525,23 @@ export default function HabitIntensityModal({
                       },
                     });
                   }}
-                  className="p-2.5 rounded-xl text-slate-400 hover:text-rose-500 hover:bg-rose-500/10 transition-colors active:scale-90"
+                  className="text-slate-500 hover:text-rose-500"
                 >
-                  <Trash2 size={17} />
-                </button>
-              ) : (
-                <div />
-              )}
-              <div className="flex items-center gap-2">
-                {!isLiveMode && (
-                  <Button variant="light" onPress={closeModal}>
-                    Abbrechen
-                  </Button>
-                )}
-                <Button
-                  className={`bg-gradient-to-r ${meta.btnGradient} text-white font-semibold shadow-md`}
-                  isLoading={saving}
-                  onPress={handleSave}
-                >
-                  {isLiveMode ? "Session beenden" : isEditMode ? "Aktualisieren" : "Speichern"}
+                  Verwerfen
                 </Button>
-              </div>
+              ) : (
+                <Button variant="light" onPress={closeModal}>
+                  Abbrechen
+                </Button>
+              )}
+              <Button
+                className={`bg-gradient-to-r ${meta.btnGradient} text-white font-semibold shadow-md`}
+                isLoading={saving}
+                onPress={handleSave}
+              >
+                {isLiveMode ? "Training abschließen" : isEditMode ? "Aktualisieren" : "Speichern"}
+              </Button>
             </ModalFooter>
-              </>
-            )}
           </>
         )}
       </ModalContent>

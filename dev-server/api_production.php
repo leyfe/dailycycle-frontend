@@ -348,6 +348,106 @@ if ($type === 'body_weights') {
 }
 
 // =======================================================
+// ⏱️ LAUFENDE SESSION (type=active_session)
+// =======================================================
+if ($type === 'active_session') {
+  $conn->query("CREATE TABLE IF NOT EXISTS active_sessions (
+    user_id INT(11) NOT NULL PRIMARY KEY,
+    session_json LONGTEXT NOT NULL,
+    updated_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci");
+
+  switch ($method) {
+    case 'GET':
+      $stmt = $conn->prepare("SELECT session_json FROM active_sessions WHERE user_id = ? LIMIT 1");
+      $stmt->bind_param("i", $userId);
+      $stmt->execute();
+      $row = $stmt->get_result()->fetch_assoc();
+      $stmt->close();
+      if ($row && !empty($row["session_json"])) {
+        echo $row["session_json"];
+      } else {
+        echo "null";
+      }
+      exit;
+
+    case 'POST':
+      $raw = file_get_contents("php://input");
+      $decoded = json_decode($raw, true);
+      if (!$decoded || !is_array($decoded)) {
+        http_response_code(400);
+        echo json_encode(["error" => "Invalid active session payload"]);
+        exit;
+      }
+      $json = json_encode($decoded, JSON_UNESCAPED_UNICODE);
+      $stmt = $conn->prepare("
+        INSERT INTO active_sessions (user_id, session_json)
+        VALUES (?, ?)
+        ON DUPLICATE KEY UPDATE session_json = VALUES(session_json)
+      ");
+      $stmt->bind_param("is", $userId, $json);
+      $stmt->execute();
+      $stmt->close();
+      echo json_encode(["ok" => true]);
+      exit;
+
+    case 'DELETE':
+      $stmt = $conn->prepare("DELETE FROM active_sessions WHERE user_id = ?");
+      $stmt->bind_param("i", $userId);
+      $stmt->execute();
+      $stmt->close();
+      echo json_encode(["ok" => true]);
+      exit;
+  }
+}
+
+// =======================================================
+// 🏋️ ÜBUNGS-PRÄFERENZEN (type=exercise_prefs)
+// =======================================================
+if ($type === 'exercise_prefs') {
+  $conn->query("CREATE TABLE IF NOT EXISTS user_exercise_prefs (
+    user_id INT(11) NOT NULL PRIMARY KEY,
+    prefs_json LONGTEXT NOT NULL,
+    updated_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci");
+
+  switch ($method) {
+    case 'GET':
+      $stmt = $conn->prepare("SELECT prefs_json FROM user_exercise_prefs WHERE user_id = ? LIMIT 1");
+      $stmt->bind_param("i", $userId);
+      $stmt->execute();
+      $row = $stmt->get_result()->fetch_assoc();
+      $stmt->close();
+      if ($row && !empty($row["prefs_json"])) {
+        echo $row["prefs_json"];
+      } else {
+        echo "null";
+      }
+      exit;
+
+    case 'POST':
+      $raw = file_get_contents("php://input");
+      $decoded = json_decode($raw, true);
+      if (!is_array($decoded)) {
+        http_response_code(400);
+        echo json_encode(["error" => "Invalid exercise_prefs payload"]);
+        exit;
+      }
+      $json = json_encode($decoded, JSON_UNESCAPED_UNICODE);
+      $stmt = $conn->prepare("
+        INSERT INTO user_exercise_prefs (user_id, prefs_json)
+        VALUES (?, ?)
+        ON DUPLICATE KEY UPDATE prefs_json = VALUES(prefs_json)
+      ");
+      $stmt->bind_param("is", $userId, $json);
+      $stmt->execute();
+      $stmt->close();
+      echo json_encode(["ok" => true]);
+      exit;
+  }
+}
+
+// =======================================================
 // 📅 GEPLANTE TESTWOCHEN (type=planned_test_weeks)
 // =======================================================
 if ($type === 'planned_test_weeks') {

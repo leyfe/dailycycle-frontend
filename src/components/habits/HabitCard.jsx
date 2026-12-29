@@ -360,16 +360,11 @@ const cardColor = done
           )}
 
           {/* Hauptbutton (startet auch bei done eine neue Einheit, z. B. 2x Laufen) */}
-          <Button
-            isIconOnly
-            size="md"
+          <button
+            type="button"
             aria-label={done ? "Weitere Einheit starten" : "Einheit starten"}
-            className={`border-0 rounded-full relative z-10 transition-all duration-300 ${
-              done
-                ? "h-10 w-10 bg-gradient-to-br from-emerald-500 to-teal-500 text-white shadow-md shadow-emerald-500/25"
-                : "h-9 w-9 bg-slate-100 dark:bg-neutral-800 text-slate-600 dark:text-neutral-300"
-            }`}
-            onPress={
+            disabled={isPreview}
+            onClick={
               !isPreview
                 ? () => {
                     if (onQuickAction) {
@@ -380,16 +375,20 @@ const cardColor = done
                   }
                 : undefined
             }
-            isDisabled={isPreview}
+            className={`border-0 rounded-full relative z-10 flex items-center justify-center transition-all duration-300 active:scale-95 disabled:opacity-60 ${
+              done
+                ? "h-10 w-10 bg-gradient-to-br from-emerald-500 to-teal-500 text-white shadow-md shadow-emerald-500/25"
+                : "h-9 w-9 bg-slate-100 dark:bg-neutral-800 text-slate-600 dark:text-neutral-300 hover:bg-slate-200/70 dark:hover:bg-neutral-700/80"
+            }`}
           >
             {done ? (
               <Check className="animate-pop" size={20} strokeWidth={2.5} />
             ) : isBadHabit ? (
-              <X size={20} strokeWidth={2.25} />
+              <X size={18} strokeWidth={2.25} />
             ) : (
-              <Plus size={20} strokeWidth={2.25} />
+              <Plus size={18} strokeWidth={2.25} />
             )}
-          </Button>
+          </button>
         </div>
       </div>
       <HabitIntensityModal

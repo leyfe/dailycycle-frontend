@@ -115,7 +115,7 @@ export default function GymSplitCard({ onLogSplitDay }) {
       <Card
         className={`relative overflow-visible backdrop-blur-xl bg-white/65 dark:bg-neutral-900/55 shadow-lg shadow-slate-900/5 dark:shadow-black/25 transition-all duration-500 ${
           goalReached
-            ? "border border-emerald-500/35 shadow-emerald-500/10"
+            ? "border border-slate-300/80 dark:border-neutral-700/80"
             : "border border-white/60 dark:border-white/10"
         } ${celebrate ? "animate-shake" : ""}`}
       >
@@ -129,7 +129,7 @@ export default function GymSplitCard({ onLogSplitDay }) {
               <div
                 className={`p-2 rounded-xl shrink-0 transition-colors ${
                   goalReached
-                    ? "bg-emerald-500/15 text-emerald-500"
+                    ? "bg-slate-200/80 dark:bg-neutral-800 text-slate-600 dark:text-neutral-300"
                     : "bg-indigo-500/15 text-indigo-500 dark:text-indigo-400"
                 }`}
               >
@@ -148,7 +148,7 @@ export default function GymSplitCard({ onLogSplitDay }) {
                 </div>
                 <div className="text-[11px] text-slate-500 dark:text-neutral-400">
                   {goalReached ? (
-                    <span className="text-emerald-600 dark:text-emerald-400 font-semibold">
+                    <span className="text-slate-600 dark:text-neutral-300 font-semibold">
                       {doneDays} / {targetDays} Tage · Geschafft
                     </span>
                   ) : (
@@ -177,19 +177,19 @@ export default function GymSplitCard({ onLogSplitDay }) {
               style={{ width: `${progressPct}%` }}
               className={`h-full rounded-full transition-all duration-700 ${
                 goalReached
-                  ? "bg-gradient-to-r from-emerald-400 via-teal-400 to-emerald-500 shadow-[0_0_12px_rgba(16,185,129,0.55)]"
+                  ? "bg-gradient-to-r from-slate-400 to-slate-500 dark:from-neutral-500 dark:to-neutral-400"
                   : "bg-gradient-to-r from-indigo-500 via-violet-500 to-cyan-400 shadow-[0_0_12px_rgba(99,102,241,0.45)]"
               }`}
             />
           </div>
 
-          {/* Primary CTA: Goal reached -> Green Celebration + Bonus Suggestion, else Next Split Day */}
+          {/* Primary CTA: Goal reached -> Neutral Gray + Bonus Suggestion, else Next Split Day */}
           {goalReached ? (
             <div className="space-y-2.5">
               <button
                 type="button"
                 onClick={() => onLogSplitDay?.(primaryBonus)}
-                className="relative overflow-hidden w-full rounded-2xl py-2.5 px-3.5 bg-gradient-to-r from-emerald-500 via-teal-500 to-emerald-600 text-white shadow-lg shadow-emerald-500/30 flex items-center justify-between active:scale-[0.98] transition-transform"
+                className="relative overflow-hidden w-full rounded-2xl py-2.5 px-3.5 bg-gradient-to-r from-slate-600 via-slate-700 to-slate-800 dark:from-neutral-700 dark:via-neutral-800 dark:to-neutral-800 text-white shadow-md shadow-slate-500/15 dark:shadow-black/30 flex items-center justify-between active:scale-[0.98] transition-transform"
               >
                 <div className="text-left min-w-0 relative z-10">
                   <div className="text-[10px] uppercase tracking-wider text-white/95 font-semibold flex items-center gap-1">

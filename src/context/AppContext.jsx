@@ -1,5 +1,5 @@
 // src/context/AppContext.jsx
-import { createContext, useState, useEffect, useContext, useMemo } from "react";
+import { createContext, useState, useEffect, useContext, useMemo, useRef } from "react";
 import { toast } from "react-hot-toast";
 import { api, lsGet, lsSet, toISO, addDays } from "../components";
 import { AuthContext } from "./AuthContext";
@@ -25,6 +25,89 @@ export function AppProvider({ children }) {
   const [gymConfig, setGymConfigState] = useState(() =>
     lsGet("dailycycle.gymConfig", { split: "ppl", daysPerWeek: 4 })
   );
+
+  // Benutzer-Übungs-Präferenzen: { custom: { gym: [], free: [] }, hidden: { gym: [], free: [] }, quickLimit: 6 }
+  const DEFAULT_EXERCISE_PREFS = {
+    custom: { gym: [], free: [] },
+    hidden: { gym: [], free: [] },
+    quickLimit: 6,
+  };
+  const [exercisePrefs, setExercisePrefs] = useState(() => ({
+    ...DEFAULT_EXERCISE_PREFS,
+    ...(lsGet("dailycycle.exercisePrefs", {}) || {}),
+  }));
+
+  const saveExercisePrefs = async (updater) => {
+    let updated;
+    setExercisePrefs((prev) => {
+      const next = typeof updater === "function" ? updater(prev) : { ...prev, ...updater };
+      updated = {
+        custom: { gym: [], free: [], ...(next.custom || {}) },
+        hidden: { gym: [], free: [], ...(next.hidden || {}) },
+        quickLimit: Number(next.quickLimit ?? 6),
+      };
+      lsSet("dailycycle.exercisePrefs", updated);
+      return updated;
+    });
+    try {
+      await apiAuth("?type=exercise_prefs", {
+        method: "POST",
+        body: JSON.stringify(updated),
+      });
+    } catch {}
+  };
+
+  const addCustomExercise = (disc, name) => {
+    const clean = (name || "").trim();
+    if (!clean) return;
+    const key = disc === "free" ? "free" : "gym";
+    saveExercisePrefs((prev) => {
+      const curList = prev.custom?.[key] || [];
+      const curHidden = prev.hidden?.[key] || [];
+      const exists = curList.some((x) => x.toLowerCase() === clean.toLowerCase());
+      return {
+        ...prev,
+        custom: {
+          ...prev.custom,
+          [key]: exists ? curList : [...curList, clean],
+        },
+        hidden: {
+          ...prev.hidden,
+          [key]: curHidden.filter((x) => x.toLowerCase() !== clean.toLowerCase()),
+        },
+      };
+    });
+  };
+
+  const removeCustomExercise = (disc, name) => {
+    const key = disc === "free" ? "free" : "gym";
+    saveExercisePrefs((prev) => ({
+      ...prev,
+      custom: {
+        ...prev.custom,
+        [key]: (prev.custom?.[key] || []).filter(
+          (x) => x.toLowerCase() !== String(name).toLowerCase()
+        ),
+      },
+    }));
+  };
+
+  const toggleHiddenExercise = (disc, name) => {
+    const key = disc === "free" ? "free" : "gym";
+    saveExercisePrefs((prev) => {
+      const cur = prev.hidden?.[key] || [];
+      const isHidden = cur.some((x) => x.toLowerCase() === String(name).toLowerCase());
+      return {
+        ...prev,
+        hidden: {
+          ...prev.hidden,
+          [key]: isHidden
+            ? cur.filter((x) => x.toLowerCase() !== String(name).toLowerCase())
+            : [...cur, name],
+        },
+      };
+    });
+  };
   const setGymConfig = (next) => {
     const updated =
       typeof next === "function" ? next(gymConfig) : { ...gymConfig, ...next };
@@ -242,10 +325,23 @@ export function AppProvider({ children }) {
     return prs;
   };
 
-  // Live active workout session (persisted across phone sleep / reloads)
+  // Live active workout session (persisted across phone sleep, reloads, tabs & devices)
   const [activeSession, setActiveSession] = useState(() =>
     lsGet("dailycycle.activeSession", null)
   );
+  const activeSyncTimerRef = useRef(null);
+
+  const syncActiveSessionToServer = (sessionObj) => {
+    if (activeSyncTimerRef.current) clearTimeout(activeSyncTimerRef.current);
+    activeSyncTimerRef.current = setTimeout(() => {
+      if (sessionObj) {
+        apiAuth("?type=active_session", {
+          method: "POST",
+          body: JSON.stringify(sessionObj),
+        }).catch(() => {});
+      }
+    }, 250);
+  };
 
   const startOrUpdateActiveSession = (updater) => {
     setActiveSession((prev) => {
@@ -263,16 +359,57 @@ export function AppProvider({ children }) {
               ...(prev || {}),
               ...updater,
             };
-      if (next) lsSet("dailycycle.activeSession", next);
-      else localStorage.removeItem("dailycycle.activeSession");
+      if (next) {
+        lsSet("dailycycle.activeSession", next);
+        syncActiveSessionToServer(next);
+      } else {
+        localStorage.removeItem("dailycycle.activeSession");
+        if (activeSyncTimerRef.current) clearTimeout(activeSyncTimerRef.current);
+        apiAuth("?type=active_session", { method: "DELETE" }).catch(() => {});
+      }
       return next;
     });
   };
 
   const discardActiveSession = () => {
+    if (activeSyncTimerRef.current) clearTimeout(activeSyncTimerRef.current);
     setActiveSession(null);
     localStorage.removeItem("dailycycle.activeSession");
+    apiAuth("?type=active_session", { method: "DELETE" }).catch(() => {});
   };
+
+  useEffect(() => {
+    const onStorage = (e) => {
+      if (e.key === "dailycycle.activeSession") {
+        try {
+          setActiveSession(e.newValue ? JSON.parse(e.newValue) : null);
+        } catch {}
+      }
+    };
+    const refreshRemoteActive = async () => {
+      try {
+        const remote = await apiAuth("?type=active_session");
+        if (remote && typeof remote === "object" && remote.id) {
+          setActiveSession(remote);
+          lsSet("dailycycle.activeSession", remote);
+        } else if (remote === null) {
+          setActiveSession(null);
+          localStorage.removeItem("dailycycle.activeSession");
+        }
+      } catch {}
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") refreshRemoteActive();
+    };
+    window.addEventListener("storage", onStorage);
+    window.addEventListener("focus", refreshRemoteActive);
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      window.removeEventListener("storage", onStorage);
+      window.removeEventListener("focus", refreshRemoteActive);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
+  }, []);
   const logTestDay = async (payload) => {
     const tempId = payload.id || `test_${Date.now()}`;
     const item = {
@@ -399,6 +536,17 @@ export function AppProvider({ children }) {
       } catch {}
 
       try {
+        const remoteActive = await apiAuth("?type=active_session");
+        if (remoteActive && typeof remoteActive === "object" && remoteActive.id) {
+          setActiveSession(remoteActive);
+          lsSet("dailycycle.activeSession", remoteActive);
+        } else if (remoteActive === null) {
+          setActiveSession(null);
+          localStorage.removeItem("dailycycle.activeSession");
+        }
+      } catch {}
+
+      try {
         const remoteTests = await apiAuth("?type=test_days");
         if (Array.isArray(remoteTests) && remoteTests.length > 0) {
           setTestDays(remoteTests);
@@ -419,6 +567,19 @@ export function AppProvider({ children }) {
         if (Array.isArray(remoteTestWeeks) && remoteTestWeeks.length > 0) {
           setPlannedTestWeeks(remoteTestWeeks);
           lsSet("dailycycle.plannedTestWeeks", remoteTestWeeks);
+        }
+      } catch {}
+
+      try {
+        const remoteExPrefs = await apiAuth("?type=exercise_prefs");
+        if (remoteExPrefs && typeof remoteExPrefs === "object") {
+          const mergedPrefs = {
+            custom: { gym: [], free: [], ...(remoteExPrefs.custom || {}) },
+            hidden: { gym: [], free: [], ...(remoteExPrefs.hidden || {}) },
+            quickLimit: Number(remoteExPrefs.quickLimit ?? 6),
+          };
+          setExercisePrefs(mergedPrefs);
+          lsSet("dailycycle.exercisePrefs", mergedPrefs);
         }
       } catch {}
 
@@ -893,6 +1054,11 @@ export function AppProvider({ children }) {
         sessions,
         gymConfig,
         setGymConfig,
+        exercisePrefs,
+        saveExercisePrefs,
+        addCustomExercise,
+        removeCustomExercise,
+        toggleHiddenExercise,
         splitSchedule,
         addSplitChange,
         deleteSplitChange,
