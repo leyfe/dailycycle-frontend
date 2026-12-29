@@ -44,6 +44,7 @@ import BottomNav from "../components/layout/BottomNav.jsx";
 import HabitIntensityModal from "../components/habits/HabitIntensityModal.jsx";
 import { GYM_SPLIT_LIST } from "@/utils/gymSplits";
 import { inferDiscipline } from "@/utils/trainingConfig";
+import { showConfirmToast } from "@/utils/confirmToast";
 
 export default function SettingsPage() {
   const navigate = useNavigate();
@@ -70,8 +71,16 @@ export default function SettingsPage() {
 
   const ungroupedRoutines = (habits || []).filter((h) => {
     if (h.type === "bad") return false;
+    const EXCLUDED = /^(lesen|learn|no sm|no a|upper body|brust|arme|leg|pushup|situp|pullup)/i;
+    if (EXCLUDED.test((h.name || "").trim())) return false;
     const disc = inferDiscipline(h);
-    if (disc !== "running" && disc !== "swimming" && disc !== "stretching") return false;
+    if (
+      disc !== "running" &&
+      disc !== "swimming" &&
+      disc !== "stretching" &&
+      disc !== "free"
+    )
+      return false;
     return !(groups || []).some((g) => String(g.id) === String(h.group_id));
   });
   const hasFallbackGroup =
@@ -203,68 +212,28 @@ export default function SettingsPage() {
   };
 
   const handleClearCache = () => {
-    toast.custom(
-      (t) => (
-        <div className="w-[calc(100vw-32px)] max-w-sm rounded-2xl px-4 py-3 backdrop-blur-xl bg-white/95 dark:bg-neutral-900/95 text-slate-900 dark:text-white border border-slate-200/80 dark:border-neutral-800 shadow-xl shadow-indigo-500/15 flex items-center justify-between gap-3">
-          <span className="text-xs font-semibold truncate">
-            Cache leeren &amp; Hard-Refresh?
-          </span>
-          <div className="flex items-center gap-1.5 shrink-0">
-            <button
-              type="button"
-              className="px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-100 dark:bg-neutral-800 text-slate-600 dark:text-neutral-300 active:scale-95 transition-transform"
-              onClick={() => toast.remove(t.id)}
-            >
-              Nein
-            </button>
-            <button
-              type="button"
-              className="px-3 py-1.5 rounded-xl text-xs font-semibold bg-gradient-to-r from-indigo-500 to-violet-600 text-white shadow-sm active:scale-95 transition-transform"
-              onClick={() => {
-                toast.remove(t.id);
-                executeClearCache();
-              }}
-            >
-              Leeren
-            </button>
-          </div>
-        </div>
-      ),
-      { id: "clear-cache-confirm", duration: 6000 }
-    );
+    showConfirmToast({
+      id: "clear-cache-confirm",
+      title: "Cache leeren & Hard-Refresh?",
+      description: "Lokale Zwischenspeicher werden geleert und die App neu geladen.",
+      confirmLabel: "Jetzt leeren",
+      tone: "primary",
+      onConfirm: executeClearCache,
+    });
   };
 
   const handleLogout = () => {
-    toast.custom(
-      (t) => (
-        <div className="w-[calc(100vw-32px)] max-w-sm rounded-2xl px-4 py-3 backdrop-blur-xl bg-white/95 dark:bg-neutral-900/95 text-slate-900 dark:text-white border border-slate-200/80 dark:border-neutral-800 shadow-xl shadow-indigo-500/15 flex items-center justify-between gap-3">
-          <span className="text-xs font-semibold truncate">
-            Wirklich abmelden?
-          </span>
-          <div className="flex items-center gap-1.5 shrink-0">
-            <button
-              type="button"
-              className="px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-100 dark:bg-neutral-800 text-slate-600 dark:text-neutral-300 active:scale-95 transition-transform"
-              onClick={() => toast.remove(t.id)}
-            >
-              Nein
-            </button>
-            <button
-              type="button"
-              className="px-3 py-1.5 rounded-xl text-xs font-semibold bg-gradient-to-r from-rose-500 to-pink-500 text-white shadow-sm active:scale-95 transition-transform"
-              onClick={() => {
-                toast.remove(t.id);
-                logout();
-                navigate("/");
-              }}
-            >
-              Logout
-            </button>
-          </div>
-        </div>
-      ),
-      { id: "logout-confirm", duration: 6000 }
-    );
+    showConfirmToast({
+      id: "logout-confirm",
+      title: "Wirklich abmelden?",
+      description: "Du musst dich danach erneut einloggen.",
+      confirmLabel: "Abmelden",
+      tone: "danger",
+      onConfirm: () => {
+        logout();
+        navigate("/");
+      },
+    });
   };
 
   return (
@@ -275,7 +244,7 @@ export default function SettingsPage() {
           : "pb-[calc(6.5rem+env(safe-area-inset-bottom))]"
       }`}
     >
-      <Background />
+      {/* Background is rendered persistently in App.jsx */}
 
       <main className="mx-auto max-w-3xl px-4 pt-[max(0.75rem,env(safe-area-inset-top))] space-y-4">
         <header className="sticky top-[max(0.5rem,env(safe-area-inset-top))] z-30 rounded-2xl px-3.5 py-2.5 backdrop-blur-2xl bg-white/60 dark:bg-neutral-900/55 border border-white/50 dark:border-white/10 shadow-lg shadow-slate-900/5 dark:shadow-black/30">
@@ -745,7 +714,7 @@ export default function SettingsPage() {
         </Card>
       </main>
 
-      <BottomNav onQuickLog={() => setShowQuickLog(true)} />
+      {/* BottomNav is rendered persistently in App.jsx */}
 
       <HabitIntensityModal
         isOpen={showQuickLog}

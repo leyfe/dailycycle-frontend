@@ -74,16 +74,22 @@ export default function HabitModal({
 
   const handleChange = (key, value) => setForm((f) => ({ ...f, [key]: value }));
 
-  const handleSave = () => {
+  const handleSave = async () => {
     const newHabit = { ...form };
-    onSave(newHabit);
+    const saved = await onSave(newHabit);
+    const savedId = saved?.id ?? newHabit.id;
 
     // Rückwärtsverknüpfung
-    for (const lid of newHabit.linked_ids) {
-      const other = habits.find((h) => h.id === lid);
-      if (other && !other.linked_ids.includes(newHabit.id)) {
-        other.linked_ids = [...other.linked_ids, newHabit.id];
-        onSave(other);
+    if (savedId) {
+      for (const lid of newHabit.linked_ids || []) {
+        const other = habits.find((h) => String(h.id) === String(lid));
+        const existingLinks = Array.isArray(other?.linked_ids) ? other.linked_ids : [];
+        if (other && !existingLinks.map(String).includes(String(savedId))) {
+          await onSave({
+            ...other,
+            linked_ids: [...existingLinks, savedId],
+          });
+        }
       }
     }
     onOpenChange(false);
@@ -99,9 +105,9 @@ export default function HabitModal({
     }));
   };
 
-  const selectableHabits = habits
-  .filter((h) => h.id !== form.id) // nicht sich selbst
-  .filter((h) => (form.group_id ? h.group_id === form.group_id : true)); // optional: nur gleiche Gruppe
+  const selectableHabits = habits.filter(
+    (h) => String(h.id) !== String(form.id) && h.type !== "bad"
+  );
 
 
   return (
@@ -255,7 +261,7 @@ export default function HabitModal({
                 )}
 
                 <Select
-                  label="Verknüpfen (Cluster)"
+                  label="Mit vorhandenem Training verknüpfen (optional)"
                   selectionMode="multiple"
                   selectedKeys={new Set((form.linked_ids || []).map(String))}
                   onSelectionChange={(keys) => {
@@ -272,8 +278,8 @@ export default function HabitModal({
                   }}
                 >
                   {selectableHabits.map((h) => (
-                    <SelectItem key={String(h.id)}>
-                      {h.name}
+                    <SelectItem key={String(h.id)} textValue={h.name}>
+                      {h.name} · {getDisciplineMeta(h).label}
                     </SelectItem>
                   ))}
                 </Select>

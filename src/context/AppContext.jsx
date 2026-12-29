@@ -32,13 +32,11 @@ export function AppProvider({ children }) {
     lsSet("dailycycle.gymConfig", updated);
 
     const todayISO = toISO(new Date());
-    if ((splitSchedule || []).some((s) => s.startDate <= todayISO)) {
-      addSplitChange({
-        startDate: todayISO,
-        split: updated.split,
-        daysPerWeek: updated.daysPerWeek,
-      });
-    }
+    addSplitChange({
+      startDate: todayISO,
+      split: updated.split,
+      daysPerWeek: updated.daysPerWeek,
+    });
   };
 
   // Scheduled split changes: [{ id, startDate: 'YYYY-MM-DD', split: 'ppl', daysPerWeek: 4 }]
@@ -384,6 +382,19 @@ export function AppProvider({ children }) {
         if (Array.isArray(remoteSplits) && remoteSplits.length > 0) {
           setSplitSchedule(remoteSplits);
           lsSet("dailycycle.splitSchedule", remoteSplits);
+          const todayISO = toISO(new Date());
+          const active = remoteSplits
+            .filter((s) => s.startDate <= todayISO)
+            .sort((a, b) => a.startDate.localeCompare(b.startDate));
+          if (active.length > 0) {
+            const latest = active[active.length - 1];
+            const syncedCfg = {
+              split: latest.split,
+              daysPerWeek: Number(latest.daysPerWeek || 4),
+            };
+            setGymConfigState(syncedCfg);
+            lsSet("dailycycle.gymConfig", syncedCfg);
+          }
         }
       } catch {}
 
@@ -473,7 +484,9 @@ export function AppProvider({ children }) {
           body: JSON.stringify(payload),
         }
       );
+      let savedItem;
       if (isUpdate) {
+        savedItem = { ...payload };
         setHabits((hs) => {
           const updated = hs.map((h) =>
             h.id === payload.id ? { ...h, ...payload } : h
@@ -483,15 +496,16 @@ export function AppProvider({ children }) {
         });
       } else {
         const id = createdOrOk?.id || (Math.random() * 1e9) | 0;
-        const item = { ...payload, id };
+        savedItem = { ...payload, id };
         setHabits((hs) => {
-          const arr = [item, ...hs];
+          const arr = [savedItem, ...hs];
           lsSet("dailycycle.habits", arr);
           return arr;
         });
       }
       await loadAll();
       toast.success(`"${payload.name}" ${isUpdate ? "aktualisiert" : "hinzugefügt"}`);
+      return savedItem;
     } catch (err) {
       console.error("saveHabit failed:", err);
       toast.error("Fehler beim Speichern der Gewohnheit");

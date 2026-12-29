@@ -20,6 +20,7 @@ import {
   inferDiscipline,
 } from "@/utils/trainingConfig";
 import { getNextSplitDay } from "@/utils/gymSplits";
+import { showConfirmToast } from "@/utils/confirmToast";
 
 const getDayLimit = (habit) => {
   switch (habit.frequency) {
@@ -81,14 +82,19 @@ export default function HomePage() {
     };
   }, [activeDate, sessions, habits, completions]);
 
-  // Only keep Endurance & Mobility routines (Gym is unified via Split, Free/Non-training are excluded)
+  // Keep Endurance, Mobility & Free routines (Gym is unified via Split, legacy non-training excluded)
   const routineHabits = useMemo(() => {
     const EXCLUDED = /^(lesen|learn|no sm|no a|upper body|brust|arme|leg|pushup|situp|pullup)/i;
     return (habits || []).filter((h) => {
       if (h.type === "bad") return false;
       if (EXCLUDED.test((h.name || "").trim())) return false;
       const disc = inferDiscipline(h);
-      return disc === "running" || disc === "swimming" || disc === "stretching";
+      return (
+        disc === "running" ||
+        disc === "swimming" ||
+        disc === "stretching" ||
+        disc === "free"
+      );
     });
   }, [habits]);
 
@@ -117,13 +123,48 @@ export default function HomePage() {
     const out = {};
     for (const h of routineHabits) {
       const disc = inferDiscipline(h);
+      const linkedSet = new Set((h.linked_ids || []).map(String));
+      const hNameLower = (h.name || "").trim().toLowerCase();
+      const isGenericFree =
+        disc === "free" &&
+        (hNameLower === "frei" ||
+          hNameLower === "freies training" ||
+          hNameLower === "free");
+
       const oldMap = {};
       for (const [iso, cnt] of Object.entries(completions?.[h.id] || {})) {
         if (iso < currentMondayISO) oldMap[iso] = cnt;
       }
       for (const s of sessions || []) {
         if (!weekSet.has(s.date)) continue;
-        if (s.discipline === disc || String(s.habit_id) === String(h.id)) {
+        const directOrLinked =
+          String(s.habit_id) === String(h.id) ||
+          (s.habit_id != null && linkedSet.has(String(s.habit_id)));
+
+        let discMatch = false;
+        if (disc === "free") {
+          if (s.discipline === "free") {
+            if (isGenericFree) {
+              discMatch = true;
+            } else {
+              const sText = [
+                s.habit_name || "",
+                s.focus || "",
+                ...(Array.isArray(s.exercises) ? s.exercises.map((e) => e.name || "") : []),
+              ]
+                .join(" ")
+                .toLowerCase();
+              const words = hNameLower
+                .split(/[\s,·+\-/]+/)
+                .filter((w) => w.length >= 3);
+              discMatch = words.some((w) => sText.includes(w));
+            }
+          }
+        } else {
+          discMatch = s.discipline === disc;
+        }
+
+        if (directOrLinked || discMatch) {
           oldMap[s.date] = (oldMap[s.date] || 0) + 1;
         }
       }
@@ -195,7 +236,7 @@ export default function HomePage() {
           : "pb-[calc(6.5rem+env(safe-area-inset-bottom))]"
       }`}
     >
-      <Background />
+      {/* Background is rendered persistently in App.jsx */}
 
       <main className="relative max-w-3xl mx-auto px-4 pt-[max(1rem,env(safe-area-inset-top))] space-y-5">
         {/* Minimal Status Bar */}
@@ -345,7 +386,16 @@ export default function HomePage() {
                         variant="light"
                         color="danger"
                         aria-label="Einheit löschen"
-                        onPress={() => deleteSession(s.id)}
+                        onPress={() =>
+                          showConfirmToast({
+                            id: `delete-session-${s.id}`,
+                            title: `„${s.habit_name || meta.label}“ löschen?`,
+                            description: "Diese Trainingseinheit wird dauerhaft entfernt.",
+                            confirmLabel: "Löschen",
+                            tone: "danger",
+                            onConfirm: () => deleteSession(s.id),
+                          })
+                        }
                       >
                         <Trash2 size={14} />
                       </Button>
@@ -410,12 +460,7 @@ export default function HomePage() {
         </section>
       </main>
 
-      <BottomNav
-        onQuickLog={() => {
-          setQuickLogPreset(null);
-          setShowQuickLog(true);
-        }}
-      />
+      {/* BottomNav is rendered persistently in App.jsx */}
 
       <HabitModal
         isOpen={showHabitModal}

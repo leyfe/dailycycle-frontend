@@ -1,6 +1,5 @@
 // src/components/gym/ActiveSessionBar.jsx
-import React, { useContext, useEffect, useState } from "react";
-import { Square } from "lucide-react";
+import React, { useContext, useEffect, useRef, useState } from "react";
 import * as Icons from "lucide-react";
 import { toast } from "react-hot-toast";
 import { AppContext } from "../../context/AppContext";
@@ -23,7 +22,26 @@ export default function ActiveSessionBar() {
   const [open, setOpen] = useState(false);
   const [elapsedSec, setElapsedSec] = useState(0);
   const [stopping, setStopping] = useState(false);
+  const [closing, setClosing] = useState(false);
+  const [hoverGrow, setHoverGrow] = useState(false);
   const [showLongTimer, setShowLongTimer] = useState(false);
+  const stopHandlerRef = useRef(null);
+
+  useEffect(() => {
+    const onHover = (e) => setHoverGrow(!!e.detail);
+    window.addEventListener("dailycycle:hover-session", onHover);
+    return () => window.removeEventListener("dailycycle:hover-session", onHover);
+  }, []);
+
+  useEffect(() => {
+    setClosing(false);
+  }, [activeSession?.id]);
+
+  useEffect(() => {
+    const onStopEvent = () => stopHandlerRef.current?.();
+    window.addEventListener("dailycycle:stop-session", onStopEvent);
+    return () => window.removeEventListener("dailycycle:stop-session", onStopEvent);
+  }, []);
 
   useEffect(() => {
     if (!activeSession?.startedAt) return;
@@ -57,7 +75,10 @@ export default function ActiveSessionBar() {
   const performStop = async (manualMinutes = null) => {
     if (stopping) return;
     setStopping(true);
+    setClosing(true);
+    window.dispatchEvent(new CustomEvent("dailycycle:stopping-session", { detail: true }));
     try {
+      await new Promise((r) => setTimeout(r, 250));
       const iso = activeSession.date || toISO(new Date());
       const exercises = Array.isArray(activeSession.exercises)
         ? activeSession.exercises
@@ -105,6 +126,8 @@ export default function ActiveSessionBar() {
       }
     } catch (err) {
       console.error("Fehler beim Beenden der Session:", err);
+      setClosing(false);
+      window.dispatchEvent(new CustomEvent("dailycycle:stopping-session", { detail: false }));
       toast.error("Fehler beim Beenden der Session");
     } finally {
       setStopping(false);
@@ -112,7 +135,7 @@ export default function ActiveSessionBar() {
   };
 
   const handleStop = (e) => {
-    e.stopPropagation();
+    e?.stopPropagation?.();
     if (stopping) return;
     if (elapsedSec >= LONG_TIMER_SEC) {
       setShowLongTimer(true);
@@ -120,10 +143,19 @@ export default function ActiveSessionBar() {
     }
     performStop(null);
   };
+  stopHandlerRef.current = handleStop;
 
   return (
     <>
-      <div className="fixed bottom-[calc(3.8rem+2*max(0.75rem,env(safe-area-inset-bottom)))] left-1/2 -translate-x-1/2 z-40 w-[calc(100%-24px)] max-w-md">
+      <div
+        style={{ transform: "translate3d(0, 0, 0)", WebkitTransform: "translate3d(0, 0, 0)" }}
+        className="fixed bottom-[calc(2*var(--nav-bottom)+var(--nav-height))] left-0 right-0 mx-auto z-40 w-[calc(100%-24px)] max-w-md will-change-transform"
+      >
+        <div
+          className={`transition-transform duration-200 ${
+            hoverGrow ? "scale-[1.02]" : "hover:scale-[1.02]"
+          }`}
+        >
         <div
           role="button"
           tabIndex={0}
@@ -134,32 +166,40 @@ export default function ActiveSessionBar() {
               setOpen(true);
             }
           }}
-          className={`w-full rounded-2xl px-3.5 py-2.5 bg-gradient-to-r ${meta.btnGradient} text-white shadow-xl border border-white/15 flex items-center justify-between gap-3 active:scale-[0.99] transition-transform cursor-pointer`}
+          style={{
+            background: `linear-gradient(180deg, ${meta.gradFrom} 0%, ${meta.gradTo} 85%, ${meta.gradTo} 100%)`,
+          }}
+          className={`${
+            closing ? "animate-session-shrink pointer-events-none" : "animate-session-grow"
+          } relative w-full rounded-2xl px-4 py-2.5 text-white shadow-xl shadow-black/20 flex items-center justify-between gap-3 active:scale-[0.99] transition-transform cursor-pointer`}
         >
+          {/* Exact circular 90° quarter-circle fillets matching BottomNav's circular cutout */}
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 116 24"
+            className="pointer-events-none absolute -bottom-[22px] left-1/2 -translate-x-1/2 w-[116px] h-[24px]"
+          >
+            <path
+              d="M 0 0 L 116 0 L 116 1 L 100 1 A 16 16 0 0 0 84 17 L 58 24 L 32 17 A 16 16 0 0 0 16 1 L 0 1 Z"
+              fill={meta.gradTo}
+            />
+          </svg>
           <div className="flex items-center gap-2.5 min-w-0">
-            <span className="relative flex h-2.5 w-2.5 shrink-0">
-              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-cyan-300 opacity-75" />
-              <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-cyan-300" />
-            </span>
             <DIcon size={16} className="shrink-0" />
             <div className="text-left min-w-0">
               <div className="text-xs font-bold truncate">{sessionTitle}</div>
-              <div className="text-[10px] text-white/80 font-mono">
-                Läuft · {formatTimer(elapsedSec)}
-                {exCount > 0 ? ` · ${exCount} Übung${exCount === 1 ? "" : "en"}` : ""}
-              </div>
+              {exCount > 0 && (
+                <div className="text-[10px] text-white/80">
+                  {exCount} Übung{exCount === 1 ? "" : "en"}
+                </div>
+              )}
             </div>
           </div>
 
-          <button
-            type="button"
-            disabled={stopping}
-            onClick={handleStop}
-            aria-label="Session stoppen"
-            className="w-8 h-8 rounded-xl bg-white/20 hover:bg-white/30 text-white shrink-0 flex items-center justify-center active:scale-95 transition-all disabled:opacity-60"
-          >
-            <Square size={12} className="fill-current" />
-          </button>
+          <span className="text-xs font-mono font-semibold text-white/90 shrink-0">
+            {formatTimer(elapsedSec)}
+          </span>
+        </div>
         </div>
       </div>
 

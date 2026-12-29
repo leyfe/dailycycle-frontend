@@ -20,6 +20,7 @@ import {
 import * as Icons from "lucide-react";
 import { CustomIcons } from "../../icons/CustomIcons.jsx";
 import { toast } from "react-hot-toast";
+import { showConfirmToast } from "@/utils/confirmToast";
 import HabitIntensityModal from "./HabitIntensityModal";
 import { AppContext } from "../../context/AppContext";
 import ButtonConfetti from "./ButtonConfetti";
@@ -266,35 +267,14 @@ const cardColor = done
             onAction={(key) => {
               if (key === "edit" && onEditRequest) onEditRequest(habit);
               if (key === "delete") {
-                toast.custom(
-                  (t) => (
-                    <div className="w-[calc(100vw-32px)] max-w-sm rounded-2xl px-4 py-3 backdrop-blur-xl bg-white/95 dark:bg-neutral-900/95 text-slate-900 dark:text-white border border-slate-200/80 dark:border-neutral-800 shadow-xl shadow-indigo-500/15 flex items-center justify-between gap-3">
-                      <span className="text-xs font-semibold truncate">
-                        „{habit.name}“ löschen?
-                      </span>
-                      <div className="flex items-center gap-1.5 shrink-0">
-                        <button
-                          type="button"
-                          className="px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-100 dark:bg-neutral-800 text-slate-600 dark:text-neutral-300 active:scale-95 transition-transform"
-                          onClick={() => toast.remove(t.id)}
-                        >
-                          Abbrechen
-                        </button>
-                        <button
-                          type="button"
-                          className="px-3 py-1.5 rounded-xl text-xs font-semibold bg-rose-500 text-white shadow-sm shadow-rose-500/25 active:scale-95 transition-transform"
-                          onClick={() => {
-                            toast.remove(t.id);
-                            onDeleteRequest(habit);
-                          }}
-                        >
-                          Löschen
-                        </button>
-                      </div>
-                    </div>
-                  ),
-                  { duration: 5000 }
-                );
+                showConfirmToast({
+                  id: `delete-habit-${habit.id}`,
+                  title: `„${habit.name}“ löschen?`,
+                  description: "Die Routine wird dauerhaft entfernt.",
+                  confirmLabel: "Löschen",
+                  tone: "danger",
+                  onConfirm: () => onDeleteRequest(habit),
+                });
               }
               setMenuOpen(false);
             }}

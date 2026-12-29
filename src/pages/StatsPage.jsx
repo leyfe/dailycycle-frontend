@@ -1,14 +1,10 @@
 // src/pages/StatsPage.jsx
-import React, { useContext, useMemo, useState } from "react";
+import React, { useContext, useEffect, useMemo, useState } from "react";
 import {
   Button,
   Card,
   CardBody,
   Chip,
-  Dropdown,
-  DropdownTrigger,
-  DropdownMenu,
-  DropdownItem,
 } from "@nextui-org/react";
 import * as Icons from "lucide-react";
 import {
@@ -22,6 +18,8 @@ import {
   TrendingUp,
   ChevronDown,
   Scale,
+  SlidersHorizontal,
+  Check,
 } from "lucide-react";
 import { toast } from "react-hot-toast";
 import BottomNav from "../components/layout/BottomNav";
@@ -270,7 +268,25 @@ export default function StatsPage() {
   } = useContext(AppContext);
 
   const [rangeKey, setRangeKey] = useState("30");
-  const [disciplineFilter, setDisciplineFilter] = useState("all");
+  const [disciplineFilter, setDisciplineFilter] = useState(() => {
+    try {
+      const saved = JSON.parse(
+        localStorage.getItem("dailycycle.stats.disciplines") || "[]"
+      );
+      return Array.isArray(saved) ? saved : [];
+    } catch {
+      return [];
+    }
+  });
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(
+        "dailycycle.stats.disciplines",
+        JSON.stringify(disciplineFilter)
+      );
+    } catch {}
+  }, [disciplineFilter]);
   const [selectedExercise, setSelectedExercise] = useState(null);
   const [selectedSplitFocus, setSelectedSplitFocus] = useState(null);
   const [runMetric, setRunMetric] = useState("distance");
@@ -279,6 +295,22 @@ export default function StatsPage() {
   const [selectedTestExercise, setSelectedTestExercise] = useState(null);
   const [showQuickLog, setShowQuickLog] = useState(false);
   const [showTestModal, setShowTestModal] = useState(false);
+  const [showDisciplineMenu, setShowDisciplineMenu] = useState(false);
+  const disciplineDropdownRef = React.useRef(null);
+
+  useEffect(() => {
+    if (!showDisciplineMenu) return;
+    const onPointerDown = (e) => {
+      if (
+        disciplineDropdownRef.current &&
+        !disciplineDropdownRef.current.contains(e.target)
+      ) {
+        setShowDisciplineMenu(false);
+      }
+    };
+    document.addEventListener("pointerdown", onPointerDown);
+    return () => document.removeEventListener("pointerdown", onPointerDown);
+  }, [showDisciplineMenu]);
 
   const today = useMemo(() => {
     const d = new Date();
@@ -296,7 +328,9 @@ export default function StatsPage() {
     return (sessions || [])
       .filter((s) => (!cutoffISO ? true : s.date >= cutoffISO))
       .filter((s) =>
-        disciplineFilter === "all" ? true : s.discipline === disciplineFilter
+        disciplineFilter.length === 0
+          ? true
+          : disciplineFilter.includes(s.discipline)
       )
       .sort((a, b) => (a.date < b.date ? 1 : -1));
   }, [sessions, cutoffISO, disciplineFilter]);
@@ -319,7 +353,7 @@ export default function StatsPage() {
     const byDate = {};
     for (const h of habits) {
       const disc = inferDiscipline(h);
-      if (disciplineFilter !== "all" && disc !== disciplineFilter) continue;
+      if (disciplineFilter.length > 0 && !disciplineFilter.includes(disc)) continue;
       const map = completions?.[h.id] || {};
       for (const [iso, val] of Object.entries(map)) {
         if (Number(val) <= 0) continue;
@@ -530,17 +564,38 @@ export default function StatsPage() {
       }
     }
 
-    const mid = Math.floor(buckets.length / 2);
-    const firstHalf = buckets.slice(0, mid);
-    const secondHalf = buckets.slice(mid);
-    const prevCount = firstHalf.reduce((s, w) => s + w.count, 0);
-    const lastCount = secondHalf.reduce((s, w) => s + w.count, 0);
-    const prevMin = firstHalf.reduce((s, w) => s + w.minutes, 0);
-    const lastMin = secondHalf.reduce((s, w) => s + w.minutes, 0);
+    const todayISO = toISO(today);
+    const compDays = rangeKey === "all" ? 30 : Number(rangeKey);
+    const curStartISO = toISO(addDays(today, -(compDays - 1)));
+    const prevStartISO = toISO(addDays(today, -(compDays * 2 - 1)));
+
+    const matchingAll = (sessions || []).filter((s) =>
+      disciplineFilter.length === 0
+        ? true
+        : disciplineFilter.includes(s.discipline)
+    );
+    const curSessions = matchingAll.filter(
+      (s) => s.date >= curStartISO && s.date <= todayISO
+    );
+    const prevSessions = matchingAll.filter(
+      (s) => s.date >= prevStartISO && s.date < curStartISO
+    );
+
+    const lastCount = curSessions.length;
+    const prevCount = prevSessions.length;
+    const lastMin = curSessions.reduce((s, x) => s + Number(x.duration || 0), 0);
+    const prevMin = prevSessions.reduce((s, x) => s + Number(x.duration || 0), 0);
+
+    const totalCount = filteredSessions.length;
+    const totalMin = filteredSessions.reduce(
+      (s, x) => s + Number(x.duration || 0),
+      0
+    );
 
     const deltaCount = lastCount - prevCount;
     const deltaMin = lastMin - prevMin;
-    const hasMinutes = buckets.some((w) => w.minutes > 0);
+    const hasMinutes =
+      buckets.some((w) => w.minutes > 0) || lastMin > 0 || prevMin > 0;
     const activeVal = overallMetric === "minutes" && hasMinutes ? deltaMin : deltaCount;
     const trendStatus =
       lastCount + prevCount < 2
@@ -552,18 +607,16 @@ export default function StatsPage() {
         : "flat";
 
     const periodLabels =
-      rangeKey === "7"
-        ? { recent: "Letzte 4 Tage", earlier: "Erste 3 Tage" }
-        : rangeKey === "30"
-        ? { recent: "Letzte 2 Wo.", earlier: "Vorherige 2 Wo." }
-        : rangeKey === "90"
-        ? { recent: "Letzte 6 Wo.", earlier: "Vorherige 6 Wo." }
-        : { recent: "2. Hälfte", earlier: "1. Hälfte" };
+      rangeKey === "all"
+        ? { recent: "Letzte 30 Tage", earlier: "Vorherige 30 Tage" }
+        : { recent: `Aktuelle ${compDays} Tage`, earlier: `Vorherige ${compDays} Tage` };
 
     return {
       weeks: buckets,
       rangeLabel,
       periodLabels,
+      totalCount,
+      totalMin,
       lastCount,
       prevCount,
       deltaCount,
@@ -578,7 +631,7 @@ export default function StatsPage() {
         value: overallMetric === "minutes" && hasMinutes ? w.minutes : w.count,
       })),
     };
-  }, [filteredSessions, rangeKey, weeksInRange, today, overallMetric]);
+  }, [sessions, filteredSessions, disciplineFilter, rangeKey, weeksInRange, today, overallMetric]);
 
   // Gym Split-Tage Verlauf (Volumen / Wdh / Dauer pro Split-Tag)
   const splitStats = useMemo(() => {
@@ -795,7 +848,7 @@ export default function StatsPage() {
   const heatmapDays = useMemo(() => {
     const sessionByDate = {};
     for (const s of sessions || []) {
-      if (disciplineFilter !== "all" && s.discipline !== disciplineFilter) continue;
+      if (disciplineFilter.length > 0 && !disciplineFilter.includes(s.discipline)) continue;
       sessionByDate[s.date] = (sessionByDate[s.date] || 0) + 1;
     }
 
@@ -997,44 +1050,88 @@ export default function StatsPage() {
           : "pb-[calc(6.5rem+env(safe-area-inset-bottom))]"
       }`}
     >
-      <Background />
+      {/* Background is rendered persistently in App.jsx */}
 
       <main className="max-w-3xl mx-auto px-4 pt-[max(0.75rem,env(safe-area-inset-top))] space-y-5">
-        <header className="sticky top-[max(0.5rem,env(safe-area-inset-top))] z-30 rounded-2xl px-3.5 py-2.5 backdrop-blur-2xl bg-white/60 dark:bg-neutral-900/55 border border-white/50 dark:border-white/10 shadow-lg shadow-slate-900/5 dark:shadow-black/30 space-y-2">
+        <header
+          ref={disciplineDropdownRef}
+          className="sticky top-[max(0.5rem,env(safe-area-inset-top))] z-30 rounded-2xl px-3.5 py-2.5 backdrop-blur-2xl bg-white/60 dark:bg-neutral-900/55 border border-white/50 dark:border-white/10 shadow-lg shadow-slate-900/5 dark:shadow-black/30 space-y-2"
+        >
           <div className="flex items-center justify-between gap-2">
-          <h1 className="text-lg font-bold text-slate-900 dark:text-white leading-tight">
-            Fortschritt
-          </h1>
+            <h1 className="text-lg font-bold text-slate-900 dark:text-white leading-tight">
+              Fortschritt
+            </h1>
 
-          <Dropdown>
-            <DropdownTrigger>
-              <Button
-                size="sm"
-                variant="flat"
-                radius="full"
-                endContent={<ChevronDown size={14} />}
-                className="text-xs font-semibold bg-white/80 dark:bg-neutral-900/80 border border-slate-200/80 dark:border-neutral-800"
-              >
-                {disciplineFilter === "all"
-                  ? "Alle Sportarten"
-                  : getDisciplineMeta(disciplineFilter).label}
-              </Button>
-            </DropdownTrigger>
-            <DropdownMenu
-              aria-label="Sportart filtern"
-              selectionMode="single"
-              selectedKeys={[disciplineFilter]}
-              onSelectionChange={(keys) =>
-                setDisciplineFilter(Array.from(keys)[0] || "all")
-              }
+            <button
+              type="button"
+              onClick={() => setShowDisciplineMenu((v) => !v)}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/80 dark:bg-neutral-900/80 border border-slate-200/80 dark:border-neutral-800 text-xs font-semibold text-slate-700 dark:text-neutral-200 active:scale-95 transition-all max-w-[60%]"
             >
-              <DropdownItem key="all">Alle Sportarten</DropdownItem>
-              {DISCIPLINE_LIST.map((d) => (
-                <DropdownItem key={d.key}>{d.label}</DropdownItem>
-              ))}
-            </DropdownMenu>
-          </Dropdown>
-        </div>
+              <SlidersHorizontal
+                size={12}
+                className="text-slate-500 dark:text-neutral-400 shrink-0"
+              />
+              <span className="truncate">
+                {disciplineFilter.length === 0
+                  ? "Alle Sportarten"
+                  : disciplineFilter.length <= 2
+                  ? disciplineFilter
+                      .map((k) => getDisciplineMeta(k).label)
+                      .join(", ")
+                  : `${disciplineFilter.length} Sportarten`}
+              </span>
+              <ChevronDown
+                size={13}
+                className={`text-slate-500 dark:text-neutral-400 shrink-0 transition-transform duration-200 ${
+                  showDisciplineMenu ? "rotate-180" : ""
+                }`}
+              />
+            </button>
+          </div>
+
+          {showDisciplineMenu && (
+            <div className="absolute left-0 right-0 top-full mt-1.5 z-50 rounded-2xl p-2.5 backdrop-blur-2xl bg-white/95 dark:bg-neutral-900/95 border border-slate-200/80 dark:border-neutral-800 shadow-2xl shadow-slate-900/15 dark:shadow-black/50">
+              <div className="grid grid-cols-3 gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setDisciplineFilter([])}
+                  className={`flex items-center justify-center gap-1.5 py-2 px-2 rounded-xl border text-xs font-semibold transition-all ${
+                    disciplineFilter.length === 0
+                      ? "bg-gradient-to-r from-indigo-500 to-violet-600 text-white border-transparent shadow-sm"
+                      : "bg-slate-100/80 dark:bg-neutral-800/70 border-slate-200/70 dark:border-neutral-700 text-slate-600 dark:text-neutral-300"
+                  }`}
+                >
+                  {disciplineFilter.length === 0 && <Check size={12} />}
+                  <span>Alle</span>
+                </button>
+                {DISCIPLINE_LIST.map((d) => {
+                  const DIcon = Icons[d.icon] || Icons.Dumbbell;
+                  const active = disciplineFilter.includes(d.key);
+                  return (
+                    <button
+                      key={d.key}
+                      type="button"
+                      onClick={() =>
+                        setDisciplineFilter((prev) =>
+                          prev.includes(d.key)
+                            ? prev.filter((x) => x !== d.key)
+                            : [...prev, d.key]
+                        )
+                      }
+                      className={`flex items-center justify-center gap-1.5 py-2 px-2 rounded-xl border text-xs font-semibold transition-all ${
+                        active
+                          ? `${d.badgeClass} shadow-sm`
+                          : "bg-slate-100/80 dark:bg-neutral-800/70 border-slate-200/70 dark:border-neutral-700 text-slate-600 dark:text-neutral-300"
+                      }`}
+                    >
+                      <DIcon size={13} className="shrink-0" />
+                      <span className="truncate">{d.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
 
         {/* Clean 1-row Segmented Control for Time Range */}
         <div className="grid grid-cols-4 gap-1 p-1 rounded-2xl bg-slate-200/60 dark:bg-neutral-900/90 border border-slate-200/70 dark:border-neutral-800">
@@ -1187,11 +1284,13 @@ export default function StatsPage() {
 
               <div className="flex items-center justify-between flex-wrap gap-2 text-xs">
                 <span className="text-slate-500 dark:text-neutral-400">
-                  {overallTrend.periodLabels.recent}:{" "}
+                  Gesamt ({overallTrend.rangeLabel}):{" "}
                   <strong className="text-slate-900 dark:text-white">
-                    {overallTrend.lastCount} Einh.
+                    {overallTrend.totalCount} Einh.
                   </strong>
-                  {overallTrend.hasMinutes ? ` (${overallTrend.lastMin} min)` : ""}
+                  {overallTrend.hasMinutes
+                    ? ` (${overallTrend.totalMin} min)`
+                    : ""}
                 </span>
                 {overallTrend.trendStatus === "up" && (
                   <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
@@ -1229,18 +1328,18 @@ export default function StatsPage() {
               <div className="grid grid-cols-2 gap-4 pt-2.5 border-t border-slate-200/60 dark:border-neutral-800/80 text-xs">
                 <div>
                   <div className="text-[11px] text-slate-500 dark:text-neutral-400">
-                    {overallTrend.periodLabels.recent}
-                  </div>
-                  <div className="font-bold text-slate-900 dark:text-white mt-0.5">
-                    {overallTrend.lastCount} Einh.{overallTrend.hasMinutes ? ` · ${overallTrend.lastMin}m` : ""}
-                  </div>
-                </div>
-                <div>
-                  <div className="text-[11px] text-slate-500 dark:text-neutral-400">
                     {overallTrend.periodLabels.earlier}
                   </div>
                   <div className="font-bold text-slate-900 dark:text-white mt-0.5">
                     {overallTrend.prevCount} Einh.{overallTrend.hasMinutes ? ` · ${overallTrend.prevMin}m` : ""}
+                  </div>
+                </div>
+                <div>
+                  <div className="text-[11px] text-slate-500 dark:text-neutral-400">
+                    {overallTrend.periodLabels.recent}
+                  </div>
+                  <div className="font-bold text-slate-900 dark:text-white mt-0.5">
+                    {overallTrend.lastCount} Einh.{overallTrend.hasMinutes ? ` · ${overallTrend.lastMin}m` : ""}
                   </div>
                 </div>
               </div>
@@ -1678,7 +1777,7 @@ export default function StatsPage() {
                       setWeightInput("");
                     }
                   }}
-                  className="flex-1 h-9 px-3 rounded-xl bg-slate-100 dark:bg-neutral-800 text-sm font-semibold text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-500/40"
+                  className="flex-1 min-w-0 w-full h-9 px-3 rounded-xl bg-slate-100 dark:bg-neutral-800 text-sm font-semibold text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-500/40"
                 />
                 <Button
                   size="sm"
@@ -2030,7 +2129,7 @@ export default function StatsPage() {
 
       </main>
 
-      <BottomNav onQuickLog={() => setShowQuickLog(true)} />
+      {/* BottomNav is rendered persistently in App.jsx */}
 
       <HabitIntensityModal
         isOpen={showQuickLog}

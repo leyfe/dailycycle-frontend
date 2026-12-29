@@ -15,6 +15,7 @@ import {
   ChevronRight,
   Plus,
   Trash2,
+  Pencil,
   Trophy,
   Dumbbell,
   CalendarRange,
@@ -33,6 +34,7 @@ import {
   formatExerciseSummary,
 } from "@/utils/trainingConfig";
 import { GYM_SPLITS, GYM_SPLIT_LIST } from "@/utils/gymSplits";
+import { showConfirmToast } from "@/utils/confirmToast";
 
 const WEEKDAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 
@@ -63,6 +65,7 @@ export default function CalendarPage() {
   });
   const [selectedDate, setSelectedDate] = useState(today);
   const [showLogModal, setShowLogModal] = useState(false);
+  const [editSession, setEditSession] = useState(null);
   const [showSplitModal, setShowSplitModal] = useState(false);
 
   const [planDate, setPlanDate] = useState(toISO(today));
@@ -208,7 +211,7 @@ export default function CalendarPage() {
           : "pb-[calc(6.5rem+env(safe-area-inset-bottom))]"
       }`}
     >
-      <Background />
+      {/* Background is rendered persistently in App.jsx */}
 
       <main className="max-w-3xl mx-auto px-4 pt-[max(0.75rem,env(safe-area-inset-top))] space-y-4">
         <header className="sticky top-[max(0.5rem,env(safe-area-inset-top))] z-30 rounded-2xl px-3.5 py-2.5 backdrop-blur-2xl bg-white/60 dark:bg-neutral-900/55 border border-white/50 dark:border-white/10 shadow-lg shadow-slate-900/5 dark:shadow-black/30">
@@ -414,7 +417,10 @@ export default function CalendarPage() {
             </h2>
             <button
               type="button"
-              onClick={() => setShowLogModal(true)}
+              onClick={() => {
+                setEditSession(null);
+                setShowLogModal(true);
+              }}
               className="inline-flex items-center gap-1 text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:underline"
             >
               <Plus size={14} /> Nachtragen
@@ -468,7 +474,17 @@ export default function CalendarPage() {
                 size="sm"
                 variant="light"
                 color="danger"
-                onPress={() => deleteTestDay(t.id)}
+                aria-label="Testtag löschen"
+                onPress={() =>
+                  showConfirmToast({
+                    id: `delete-test-${t.id}`,
+                    title: "Testtag löschen?",
+                    description: "Dieses Testtag-Ergebnis wird dauerhaft entfernt.",
+                    confirmLabel: "Löschen",
+                    tone: "danger",
+                    onConfirm: () => deleteTestDay(t.id),
+                  })
+                }
               >
                 <Trash2 size={14} />
               </Button>
@@ -536,16 +552,39 @@ export default function CalendarPage() {
                       </div>
                     </div>
 
-                    <Button
-                      isIconOnly
-                      size="sm"
-                      variant="light"
-                      color="danger"
-                      aria-label="Einheit löschen"
-                      onPress={() => deleteSession(s.id)}
-                    >
-                      <Trash2 size={14} />
-                    </Button>
+                    <div className="flex items-center gap-0.5 shrink-0">
+                      <Button
+                        isIconOnly
+                        size="sm"
+                        variant="light"
+                        aria-label="Einheit bearbeiten"
+                        onPress={() => {
+                          setEditSession(s);
+                          setShowLogModal(true);
+                        }}
+                      >
+                        <Pencil size={14} className="text-slate-400" />
+                      </Button>
+                      <Button
+                        isIconOnly
+                        size="sm"
+                        variant="light"
+                        color="danger"
+                        aria-label="Einheit löschen"
+                        onPress={() =>
+                          showConfirmToast({
+                            id: `delete-session-${s.id}`,
+                            title: `„${s.habit_name || meta.label}“ löschen?`,
+                            description: "Diese Trainingseinheit wird dauerhaft entfernt.",
+                            confirmLabel: "Löschen",
+                            tone: "danger",
+                            onConfirm: () => deleteSession(s.id),
+                          })
+                        }
+                      >
+                        <Trash2 size={14} />
+                      </Button>
+                    </div>
                   </div>
                 );
               })}
@@ -554,13 +593,17 @@ export default function CalendarPage() {
         </section>
       </main>
 
-      <BottomNav onQuickLog={() => setShowLogModal(true)} />
+      {/* BottomNav is rendered persistently in App.jsx */}
 
       <HabitIntensityModal
         isOpen={showLogModal}
         habit={null}
         date={selectedDate}
-        onClose={() => setShowLogModal(false)}
+        editSession={editSession}
+        onClose={() => {
+          setShowLogModal(false);
+          setEditSession(null);
+        }}
       />
 
       {/* Split Schedule Modal */}

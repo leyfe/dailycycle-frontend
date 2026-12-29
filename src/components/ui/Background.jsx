@@ -26,7 +26,7 @@ export default function Background() {
   return (
     <div
       className="
-        fixed inset-0 z-[-1] w-screen h-screen min-h-screen
+        fixed inset-0 h-[100lvh] z-0 pointer-events-none
         bg-slate-50 dark:bg-neutral-950
         transition-colors duration-300 overflow-hidden
       "

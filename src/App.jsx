@@ -1,5 +1,5 @@
 // src/App.jsx
-import React, { useContext, useEffect } from "react";
+import React, { useContext, useEffect, useRef, useState } from "react";
 import { Routes, Route, useLocation } from "react-router-dom";
 import toast, { Toaster, useToasterStore } from "react-hot-toast";
 import { AppProvider } from "./context/AppContext";
@@ -11,6 +11,9 @@ import CalendarPage from "./pages/CalendarPage";
 import StatsPage from "./pages/StatsPage";
 import SettingsPage from "./pages/SettingsPage";
 import ActiveSessionBar from "./components/gym/ActiveSessionBar";
+import BottomNav from "./components/layout/BottomNav";
+import Background from "./components/ui/Background";
+import HabitIntensityModal from "./components/habits/HabitIntensityModal";
 
 function ToastAutoCleaner() {
   const { toasts } = useToasterStore();
@@ -30,28 +33,70 @@ function ToastAutoCleaner() {
   return null;
 }
 
+const TAB_ORDER = {
+  "/": 0,
+  "/calendar": 1,
+  "/stats": 2,
+  "/statistics": 2,
+  "/settings": 3,
+};
+
 export default function App() {
   const { user } = useContext(AuthContext);
   const location = useLocation();
+  const scrollRef = useRef(null);
+  const prevTabRef = useRef(TAB_ORDER[location.pathname] ?? 0);
+  const [navDir, setNavDir] = useState("right");
+  const [showQuickLog, setShowQuickLog] = useState(false);
+
+  useEffect(() => {
+    const nextIdx = TAB_ORDER[location.pathname] ?? 0;
+    if (nextIdx !== prevTabRef.current) {
+      setNavDir(nextIdx > prevTabRef.current ? "right" : "left");
+      prevTabRef.current = nextIdx;
+    }
+    scrollRef.current?.scrollTo({ top: 0, behavior: "instant" });
+  }, [location.pathname]);
   
   if (!user) {
-    return <LoginPage />;
+    return (
+      <div className="h-[100dvh] w-full overflow-y-auto overflow-x-hidden">
+        <LoginPage />
+      </div>
+    );
   }
 
   return (
     <AppProvider>
+      <Background />
 
-      <div key={location.pathname} className="animate-page-enter">
-        <Routes>
-          <Route path="/" element={<HomePage />} />
-          <Route path="/calendar" element={<CalendarPage />} />
-          <Route path="/stats" element={<StatsPage />} />
-          <Route path="/statistics" element={<StatsPage />} />
-          <Route path="/settings" element={<SettingsPage />} />
-        </Routes>
+      <div
+        ref={scrollRef}
+        id="app-scroll"
+        className="fixed inset-0 z-10 w-full h-[100lvh] overflow-y-auto overflow-x-hidden overscroll-y-contain pt-[env(safe-area-inset-top)]"
+        style={{ WebkitOverflowScrolling: "touch" }}
+      >
+        <div
+          key={location.pathname}
+          className={navDir === "left" ? "animate-page-left" : "animate-page-right"}
+        >
+          <Routes>
+            <Route path="/" element={<HomePage />} />
+            <Route path="/calendar" element={<CalendarPage />} />
+            <Route path="/stats" element={<StatsPage />} />
+            <Route path="/statistics" element={<StatsPage />} />
+            <Route path="/settings" element={<SettingsPage />} />
+          </Routes>
+        </div>
       </div>
 
       <ActiveSessionBar />
+      <BottomNav onQuickLog={() => setShowQuickLog(true)} />
+      <HabitIntensityModal
+        isOpen={showQuickLog}
+        habit={null}
+        onClose={() => setShowQuickLog(false)}
+      />
       <ToastAutoCleaner />
       <Toaster
         position="top-center"

@@ -29,6 +29,7 @@ import {
   getNextSplitDay,
 } from "@/utils/gymSplits";
 import LongTimerModal from "../gym/LongTimerModal";
+import { showConfirmToast } from "@/utils/confirmToast";
 
 const LONG_TIMER_SEC = 90 * 60; // 1,5 Stunden
 
@@ -1249,41 +1250,22 @@ export default function HabitIntensityModal({
                   type="button"
                   aria-label="Session verwerfen"
                   onClick={() => {
-                    toast.custom(
-                      (t) => (
-                        <div className="w-[calc(100vw-32px)] max-w-sm rounded-2xl px-4 py-3 backdrop-blur-xl bg-white/95 dark:bg-neutral-900/95 text-slate-900 dark:text-white border border-slate-200/80 dark:border-neutral-800 shadow-xl shadow-indigo-500/15 flex items-center justify-between gap-3">
-                          <span className="text-xs font-semibold truncate">
-                            Laufende Session verwerfen?
-                          </span>
-                          <div className="flex items-center gap-1.5 shrink-0">
-                            <button
-                              type="button"
-                              className="px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-100 dark:bg-neutral-800 text-slate-600 dark:text-neutral-300 active:scale-95 transition-transform"
-                              onClick={() => toast.remove(t.id)}
-                            >
-                              Nein
-                            </button>
-                            <button
-                              type="button"
-                              className="px-3 py-1.5 rounded-xl text-xs font-semibold bg-gradient-to-r from-rose-500 to-pink-500 text-white shadow-sm active:scale-95 transition-transform"
-                              onClick={() => {
-                                toast.remove(t.id);
-                                discardActiveSession();
-                                const doneId = toast("Session verworfen", {
-                                  id: "session-discarded",
-                                  duration: 2000,
-                                });
-                                setTimeout(() => toast.remove(doneId), 2200);
-                                closeModal();
-                              }}
-                            >
-                              Verwerfen
-                            </button>
-                          </div>
-                        </div>
-                      ),
-                      { id: "discard-session-confirm", duration: 6000 }
-                    );
+                    showConfirmToast({
+                      id: "discard-session-confirm",
+                      title: "Laufende Session verwerfen?",
+                      description: "Alle bisher erfassten Daten dieser Session gehen verloren.",
+                      confirmLabel: "Verwerfen",
+                      tone: "danger",
+                      onConfirm: () => {
+                        discardActiveSession();
+                        const doneId = toast("Session verworfen", {
+                          id: "session-discarded",
+                          duration: 2000,
+                        });
+                        setTimeout(() => toast.remove(doneId), 2200);
+                        closeModal();
+                      },
+                    });
                   }}
                   className="p-2.5 rounded-xl text-slate-400 hover:text-rose-500 hover:bg-rose-500/10 transition-colors active:scale-90"
                 >

@@ -1,6 +1,28 @@
+# ======================================
+# ✅ CSP Fix (Strato sichert gegen unsafe-eval)
+# ======================================
+<IfModule mod_headers.c>
+  Header always unset Content-Security-Policy
+  Header set Content-Security-Policy "script-src 'self' 'unsafe-eval' 'unsafe-inline' data: blob:;"
+</IfModule>
+
+# --- Strato Fix für Bearer Token ---
+SetEnvIf Authorization "(.*)" HTTP_AUTHORIZATION=$1
+
+# 🧩 Korrigiert MIME-Typ für moderne Browser / CSP
+AddType application/javascript .js
+AddType text/css .css
+AddType application/json .json
+AddType image/svg+xml .svg
+AddType image/x-icon .ico
+AddType image/png .png
+
+# React Router Rewrite Rules
 RewriteEngine On
 RewriteBase /habits/
+
 RewriteRule ^index\.html$ - [L]
+RewriteCond %{REQUEST_URI} !\.(ico|svg|png|jpg|jpeg|webp|css|js|json|woff2?)$ [NC]
 RewriteCond %{REQUEST_FILENAME} !-f
 RewriteCond %{REQUEST_FILENAME} !-d
 RewriteRule . /habits/index.html [L]

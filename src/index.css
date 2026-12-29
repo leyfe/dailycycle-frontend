@@ -1,12 +1,29 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+:root {
+  --nav-bottom: max(0.75rem, calc(env(safe-area-inset-bottom) * 0.55));
+  --nav-height: 3.5rem;
+}
+
 html,
-body {
-  background: none !important;
+body,
+#root {
+  width: 100%;
+  height: 100vh;
+  height: 100lvh;
+  overflow: hidden;
+  margin: 0;
+  padding: 0;
+  background-color: #f8fafc;
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
-  overscroll-behavior-y: contain;
+  overscroll-behavior-y: none;
+}
+
+html.dark,
+html.dark body {
+  background-color: #0a0a0a;
 }
 
 @media (max-width: 640px) {
@@ -17,12 +34,12 @@ body {
   }
 }
 
-body {
-  min-height: 100vh;
-  margin: 0;
-  padding-top: env(safe-area-inset-top);
-  padding-bottom: env(safe-area-inset-bottom);
+/* body height & overflow handled by :root {
+  --nav-bottom: max(0.75rem, calc(env(safe-area-inset-bottom) * 0.55));
+  --nav-height: 3.5rem;
 }
+
+html, body, #root + #app-scroll */
 
 #bg-wrap {
   filter: blur(40px) brightness(0.9) saturate(0);
@@ -85,19 +102,36 @@ body {
   animation: slideInLeft 0.22s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-@keyframes pageEnter {
+@keyframes pageEnterRight {
   from {
     opacity: 0;
-    transform: translateY(6px);
+    transform: translate3d(22px, 0, 0);
   }
   to {
     opacity: 1;
-    transform: translateY(0);
+    transform: translate3d(0, 0, 0);
   }
 }
 
-.animate-page-enter {
-  animation: pageEnter 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+@keyframes pageEnterLeft {
+  from {
+    opacity: 0;
+    transform: translate3d(-22px, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.animate-page-right {
+  animation: pageEnterRight 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+  will-change: opacity, transform;
+}
+
+.animate-page-left {
+  animation: pageEnterLeft 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+  will-change: opacity, transform;
 }
 
 @keyframes popIn {
@@ -117,4 +151,42 @@ body {
 
 .animate-pop {
   animation: popIn 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes sessionGrow {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 22px, 0) scale3d(0.25, 0.7, 1);
+  }
+  65% {
+    opacity: 1;
+    transform: translate3d(0, -1px, 0) scale3d(1.01, 1.01, 1);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale3d(1, 1, 1);
+  }
+}
+
+.animate-session-grow {
+  transform-origin: 50% 100%;
+  will-change: transform, opacity;
+  animation: sessionGrow 0.34s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes sessionShrink {
+  0% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale3d(1, 1, 1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(0, 22px, 0) scale3d(0.25, 0.7, 1);
+  }
+}
+
+.animate-session-shrink {
+  transform-origin: 50% 100%;
+  will-change: transform, opacity;
+  animation: sessionShrink 0.26s cubic-bezier(0.32, 0.72, 0, 1) both;
 }
