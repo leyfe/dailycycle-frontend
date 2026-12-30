@@ -114,6 +114,7 @@ export default function HabitIntensityModal({
   alsoIncrement = false,
   presetDiscipline = null,
   presetFocus = null,
+  presetExercise = null,
   resumeActiveSession = false,
   editSession = null,
 }) {
@@ -348,12 +349,25 @@ export default function HabitIntensityModal({
         ? getNextSplitDay(activeSplitCfg?.split, sessions)
         : last?.focus || dMeta.focusOptions?.[0] || "");
 
+    const initExercises = presetExercise
+      ? [
+          {
+            name: presetExercise,
+            setList: getLastExerciseSets(presetExercise, disc),
+            lastDate: getLastExerciseDate(presetExercise),
+          },
+        ]
+      : [];
+
     setIntensity(initIntensity);
     setDuration(initDuration);
     setDistance(initDistance);
     setFocus(defaultFocus);
     setCustomTitle("");
-    setExercises([]);
+    setExercises(initExercises);
+    if (initExercises.length > 0) {
+      setActiveSetCell({ exIdx: 0, setIdx: 0, field: "reps" });
+    }
     setCustomExercise("");
     setNotes("");
     setShowMore(false);
@@ -398,7 +412,7 @@ export default function HabitIntensityModal({
         discipline: disc,
         focus: defaultFocus,
         customTitle: "",
-        exercises: [],
+        exercises: initExercises,
         intensity: initIntensity,
         duration: "",
         distance: initDistance ? Number(initDistance) : null,
@@ -478,6 +492,35 @@ export default function HabitIntensityModal({
       )
     );
     return found?.date || null;
+  };
+
+  const getLastExerciseSummary = (exerciseName) => {
+    if (!exerciseName) return null;
+    const lower = exerciseName.toLowerCase();
+    for (const s of sessions || []) {
+      if (editSession && String(s.id) === String(editSession.id)) continue;
+      const match = (s.exercises || []).find(
+        (ex) => ex.name?.toLowerCase() === lower
+      );
+      if (!match) continue;
+      const list =
+        Array.isArray(match.setList) && match.setList.length > 0
+          ? match.setList
+          : [{ reps: match.reps, weight: match.weight }];
+      const best = list.reduce((acc, st) => {
+        const w = Number(st?.weight || 0);
+        const r = Number(st?.reps || 0);
+        const aw = Number(acc?.weight || 0);
+        const ar = Number(acc?.reps || 0);
+        return w > aw || (w === aw && r > ar) ? st : acc;
+      }, list[0]);
+      const bw = Number(best?.weight || 0);
+      const br = Number(best?.reps || 0);
+      if (bw > 0 && br > 0) return `${br}×${bw} kg`;
+      if (br > 0) return `${br} Wdh`;
+      return null;
+    }
+    return null;
   };
 
   const addExercise = (name, { saveCustom = false } = {}) => {
@@ -1057,7 +1100,10 @@ export default function HabitIntensityModal({
 
                 return (
                   <div className="space-y-1.5">
-                    <div className="sticky top-0 z-20 -mx-4 px-4 pt-1.5 pb-1.5 bg-white dark:bg-neutral-900 space-y-2">
+                    <div
+                      ref={moreExRef}
+                      className="sticky top-0 z-20 -mx-4 px-4 pt-1.5 pb-1.5 bg-white dark:bg-neutral-900 space-y-2"
+                    >
                       <div className="flex items-center gap-1.5">
                         <div
                           style={{
@@ -1081,51 +1127,36 @@ export default function HabitIntensityModal({
                         </div>
 
                         {dropdownItems.length > 0 && (
-                          <div ref={moreExRef} className="relative shrink-0">
-                            <button
-                              type="button"
-                              onClick={() => setShowMoreExercises((v) => !v)}
-                              aria-label="Weitere Übungen"
-                              aria-expanded={showMoreExercises}
-                              className={`h-8 px-2 rounded-xl text-xs font-medium border inline-flex items-center gap-1 transition-all active:scale-95 ${
-                                showMoreExercises
-                                  ? accentUi.chipActive
-                                  : "bg-slate-50 dark:bg-neutral-800 border-slate-200 dark:border-neutral-700 text-slate-600 dark:text-neutral-300"
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setShowCustomExerciseInput(false);
+                              setShowMoreExercises((v) => !v);
+                            }}
+                            aria-label="Weitere Übungen"
+                            aria-expanded={showMoreExercises}
+                            className={`h-8 px-2.5 rounded-xl text-xs font-medium border inline-flex items-center gap-1 shrink-0 transition-all active:scale-95 ${
+                              showMoreExercises
+                                ? accentUi.chipActive
+                                : "bg-slate-50 dark:bg-neutral-800 border-slate-200 dark:border-neutral-700 text-slate-600 dark:text-neutral-300"
+                            }`}
+                          >
+                            <span>+{dropdownItems.length}</span>
+                            <ChevronDown
+                              size={13}
+                              className={`transition-transform ${
+                                showMoreExercises ? "rotate-180" : ""
                               }`}
-                            >
-                              <span>+{dropdownItems.length}</span>
-                              <ChevronDown
-                                size={13}
-                                className={`transition-transform ${
-                                  showMoreExercises ? "rotate-180" : ""
-                                }`}
-                              />
-                            </button>
-
-                            {showMoreExercises && (
-                              <div className="absolute right-0 top-full mt-1.5 z-40 min-w-[200px] max-w-[250px] max-h-56 overflow-y-auto rounded-2xl bg-white/95 dark:bg-neutral-900/95 backdrop-blur-xl border border-slate-200/80 dark:border-neutral-700/80 shadow-xl p-1.5 space-y-0.5">
-                                {dropdownItems.map((exName) => (
-                                  <button
-                                    key={exName}
-                                    type="button"
-                                    onClick={() => {
-                                      addExercise(exName);
-                                      setShowMoreExercises(false);
-                                    }}
-                                    className="w-full text-left px-2.5 py-2 rounded-xl text-xs font-medium text-slate-700 dark:text-neutral-200 hover:bg-slate-100 dark:hover:bg-neutral-800 active:scale-[0.98] transition-all flex items-center gap-1.5"
-                                  >
-                                    <Plus size={12} className="text-slate-400 shrink-0" />
-                                    <span className="truncate">{exName}</span>
-                                  </button>
-                                ))}
-                              </div>
-                            )}
-                          </div>
+                            />
+                          </button>
                         )}
 
                         <button
                           type="button"
-                          onClick={() => setShowCustomExerciseInput((v) => !v)}
+                          onClick={() => {
+                            setShowMoreExercises(false);
+                            setShowCustomExerciseInput((v) => !v);
+                          }}
                           aria-label="Eigene Übung anlegen"
                           aria-expanded={showCustomExerciseInput}
                           className={`h-8 w-8 rounded-xl border flex items-center justify-center shrink-0 transition-all active:scale-95 ${
@@ -1142,6 +1173,27 @@ export default function HabitIntensityModal({
                           />
                         </button>
                       </div>
+
+                      {showMoreExercises && dropdownItems.length > 0 && (
+                        <div className="animate-exercise-expand">
+                          <div className="grid grid-cols-2 gap-1.5 pt-0.5">
+                            {dropdownItems.map((exName) => (
+                              <button
+                                key={exName}
+                                type="button"
+                                onClick={() => {
+                                  addExercise(exName);
+                                  setShowMoreExercises(false);
+                                }}
+                                className="w-full text-left px-3 py-2.5 rounded-xl text-xs font-medium border border-slate-200/80 dark:border-neutral-700/70 bg-slate-50/80 dark:bg-neutral-800/70 text-slate-700 dark:text-neutral-200 hover:bg-slate-100 dark:hover:bg-neutral-800 active:scale-[0.98] transition-all flex items-center gap-1.5"
+                              >
+                                <Plus size={13} className="text-slate-400 shrink-0" />
+                                <span className="truncate">{exName}</span>
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      )}
 
                       {showCustomExerciseInput && (
                         <div className="animate-exercise-expand">
@@ -1187,14 +1239,23 @@ export default function HabitIntensityModal({
                   {/* Flache, offene Satz-für-Satz-Liste (ohne Box-in-Box) */}
                   {exercises.length > 0 && (
                     <div className="divide-y divide-slate-200/70 dark:divide-neutral-800">
-                      {exercises.map((ex, exIdx) => (
+                      {exercises.map((ex, exIdx) => {
+                        const lastSummary = !isEditMode
+                          ? getLastExerciseSummary(ex.name)
+                          : null;
+                        return (
                         <div key={ex.name} className="animate-exercise-expand">
                           <div className="py-2.5 first:pt-0.5 space-y-2">
                           <div className="flex items-center justify-between gap-2">
-                            <div className="min-w-0">
-                              <span className="text-sm font-bold text-slate-900 dark:text-white truncate block">
+                            <div className="flex items-baseline gap-2 min-w-0">
+                              <span className="text-sm font-bold text-slate-900 dark:text-white truncate">
                                 {ex.name}
                               </span>
+                              {lastSummary && (
+                                <span className="text-[11px] font-medium text-slate-400 dark:text-neutral-500 shrink-0 tabular-nums">
+                                  Zuletzt {lastSummary}
+                                </span>
+                              )}
                             </div>
                             <div className="flex items-center gap-2 shrink-0">
                               <button
@@ -1252,7 +1313,8 @@ export default function HabitIntensityModal({
                           </button>
                           </div>
                         </div>
-                      ))}
+                        );
+                      })}
                     </div>
                   )}
                   </div>

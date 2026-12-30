@@ -201,7 +201,7 @@ function CarouselSection({ title, children }) {
 
   return (
     <section className="space-y-2 overflow-x-hidden">
-      <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-neutral-400 px-0.5">
+      <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-neutral-400 px-1">
         {title}
       </h2>
       <div
@@ -393,6 +393,7 @@ export default function StatsPage() {
             name: ex.name.trim(),
             totalReps: 0,
             maxWeight: null,
+            est1RM: null,
             sessionsCount: 0,
             history: [],
           });
@@ -403,10 +404,17 @@ export default function StatsPage() {
         let sessionMaxW = null;
         if (list) {
           for (const st of list) {
-            sessionReps += Number(st.reps || 0);
+            const r = Number(st.reps || 0);
+            sessionReps += r;
             const w = st.weight !== null && st.weight !== "" && st.weight !== undefined ? Number(st.weight) : null;
-            if (w !== null && !Number.isNaN(w) && w > 0 && (sessionMaxW === null || w > sessionMaxW)) {
-              sessionMaxW = w;
+            if (w !== null && !Number.isNaN(w) && w > 0) {
+              if (sessionMaxW === null || w > sessionMaxW) sessionMaxW = w;
+              if (r > 0) {
+                const e1rm = Math.round(w * (1 + r / 30));
+                if (entry.est1RM === null || e1rm > entry.est1RM) {
+                  entry.est1RM = e1rm;
+                }
+              }
             }
           }
         } else {
@@ -414,7 +422,15 @@ export default function StatsPage() {
           const reps = Number(ex.reps || 0);
           sessionReps = sets > 0 && reps > 0 ? sets * reps : reps;
           const w = ex.weight !== null && ex.weight !== "" && ex.weight !== undefined ? Number(ex.weight) : null;
-          if (w !== null && !Number.isNaN(w) && w > 0) sessionMaxW = w;
+          if (w !== null && !Number.isNaN(w) && w > 0) {
+            sessionMaxW = w;
+            if (reps > 0) {
+              const e1rm = Math.round(w * (1 + reps / 30));
+              if (entry.est1RM === null || e1rm > entry.est1RM) {
+                entry.est1RM = e1rm;
+              }
+            }
+          }
         }
 
         entry.totalReps += sessionReps;
@@ -1573,7 +1589,7 @@ export default function StatsPage() {
           </Card>
         )}
 
-        {/* Exercise & Progression Explorer (only if exercises logged) */}
+        {/* Übungen (eigene durchscrollbare Zeile) & Kraft-Verlauf ohne Box-in-Box */}
         {exerciseStats.length > 0 && (
           <Card className="snap-center shrink-0 w-full backdrop-blur-xl bg-white/65 dark:bg-neutral-900/55 border border-white/60 dark:border-white/10 shadow-lg shadow-slate-900/5 dark:shadow-black/25">
             <CardBody className="p-4 space-y-3">
@@ -1581,14 +1597,15 @@ export default function StatsPage() {
                 <div className="flex items-center gap-2">
                   <TrendingUp size={15} className="text-violet-500" />
                   <h2 className="text-sm font-bold text-slate-900 dark:text-white">
-                    Übungen & Kraft-Verlauf
+                    Kraft & Verlauf
                   </h2>
                 </div>
                 <span className="text-xs text-slate-500 dark:text-neutral-400">
-                  {exerciseStats.length} getrackt
+                  {exerciseStats.length} Übungen
                 </span>
               </div>
 
+              {/* Eigene Zeile zum Durchscrollen der Übungen */}
               <div className="flex gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
                 {exerciseStats.slice(0, 16).map((ex) => {
                   const active = activeExerciseDetail?.name === ex.name;
@@ -1605,23 +1622,36 @@ export default function StatsPage() {
                     >
                       <span>{ex.name}</span>
                       {ex.maxWeight !== null && (
-                        <span className={active ? "text-white/80" : "text-slate-400 dark:text-neutral-500"}>
+                        <span
+                          className={
+                            active
+                              ? "text-white/80"
+                              : "text-slate-400 dark:text-neutral-500"
+                          }
+                        >
                           {ex.maxWeight}kg
                         </span>
                       )}
                       {ex.trendStatus === "up" && (
-                        <span className={active ? "text-emerald-200 font-bold" : "text-emerald-500 font-bold"}>
+                        <span
+                          className={
+                            active
+                              ? "text-emerald-200 font-bold"
+                              : "text-emerald-500 font-bold"
+                          }
+                        >
                           +{ex.deltaTotal}
                         </span>
                       )}
                       {ex.trendStatus === "down" && (
-                        <span className={active ? "text-rose-200 font-bold" : "text-rose-500 font-bold"}>
+                        <span
+                          className={
+                            active
+                              ? "text-rose-200 font-bold"
+                              : "text-rose-500 font-bold"
+                          }
+                        >
                           {ex.deltaTotal}
-                        </span>
-                      )}
-                      {ex.trendStatus === "flat" && (
-                        <span className={active ? "text-amber-200" : "text-amber-500"}>
-                          ●
                         </span>
                       )}
                     </button>
@@ -1633,12 +1663,18 @@ export default function StatsPage() {
                 <div className="pt-2.5 border-t border-slate-200/60 dark:border-neutral-800/80 space-y-3">
                   <div className="flex items-center justify-between flex-wrap gap-2">
                     <div>
-                      <span className="font-bold text-sm text-slate-900 dark:text-white">
+                      <div className="font-bold text-sm text-slate-900 dark:text-white">
                         {activeExerciseDetail.name}
-                      </span>
-                      <span className="text-xs text-slate-500 dark:text-neutral-400 ml-2">
-                        {activeExerciseDetail.sessionsCount}x · Ø {activeExerciseDetail.avgRepsPerWeek}/Wo
-                      </span>
+                      </div>
+                      <div className="text-[11px] text-slate-500 dark:text-neutral-400 mt-0.5">
+                        {activeExerciseDetail.sessionsCount}{" "}
+                        {activeExerciseDetail.sessionsCount === 1 ? "Einheit" : "Einheiten"}
+                        {" · Ø "}
+                        {activeExerciseDetail.avgRepsPerWeek} Wdh/Woche
+                        {activeExerciseDetail.est1RM
+                          ? ` · Max-Kraft ~${activeExerciseDetail.est1RM} kg`
+                          : ""}
+                      </div>
                     </div>
                     <div className="flex items-center gap-1.5">
                       {activeExerciseDetail.maxWeight !== null && (
@@ -1743,7 +1779,7 @@ export default function StatsPage() {
           </CarouselSection>
 
         <section className="space-y-2">
-          <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-neutral-400 px-0.5">
+          <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-neutral-400 px-1">
             Körpergewicht
           </h2>
           <Card className="w-full backdrop-blur-xl bg-white/65 dark:bg-neutral-900/55 border border-white/60 dark:border-white/10 shadow-lg shadow-slate-900/5 dark:shadow-black/25">

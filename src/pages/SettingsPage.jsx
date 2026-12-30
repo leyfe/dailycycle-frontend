@@ -34,6 +34,7 @@ import {
   ChevronDown,
   Check,
   X,
+  Target,
 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { AuthContext } from "@/context/AuthContext";
@@ -71,6 +72,9 @@ export default function SettingsPage() {
     saveExercisePrefs,
     addCustomExercise,
     removeCustomExercise,
+    challenges,
+    saveChallenge,
+    deleteChallenge,
   } = useContext(AppContext);
 
   const ungroupedRoutines = (habits || []).filter((h) => {
@@ -99,6 +103,16 @@ export default function SettingsPage() {
   const [showExercisesEditor, setShowExercisesEditor] = useState(false);
   const [exerciseDiscTab, setExerciseDiscTab] = useState("gym");
   const [newCustomExercise, setNewCustomExercise] = useState("");
+  const [showChallengeModal, setShowChallengeModal] = useState(false);
+  const [challengeDraft, setChallengeDraft] = useState({
+    title: "",
+    mode: "total",
+    target: "1000",
+    unit: "reps",
+    period: "month",
+    exerciseName: "Liegestütze",
+    discipline: "",
+  });
   const [groupModalDraft, setGroupModalDraft] = useState({
     id: null,
     name: "",
@@ -354,154 +368,6 @@ export default function SettingsPage() {
                       {n}x
                     </button>
                   ))}
-                </div>
-              )}
-            </div>
-
-            <div className="space-y-2">
-              <button
-                type="button"
-                onClick={() => setShowQuickLimitPicker((v) => !v)}
-                className="w-full flex items-center justify-between py-0.5 text-left"
-              >
-                <span className="text-xs font-medium text-slate-700 dark:text-neutral-300">
-                  Schnellwahl-Chips (Top-Übungen)
-                </span>
-                <span className="inline-flex items-center justify-center gap-1 h-9 px-3.5 rounded-xl text-xs font-bold bg-gradient-to-r from-indigo-500 to-violet-600 text-white shadow-sm shadow-indigo-500/25">
-                  {(exercisePrefs?.quickLimit ?? 6) === 0
-                    ? "Alle"
-                    : exercisePrefs?.quickLimit ?? 6}
-                  <ChevronDown
-                    size={13}
-                    className={`transition-transform ${showQuickLimitPicker ? "rotate-180" : ""}`}
-                  />
-                </span>
-              </button>
-              {showQuickLimitPicker && (
-                <div className="grid grid-cols-5 gap-1.5">
-                  {[
-                    { label: "4", val: 4 },
-                    { label: "6", val: 6 },
-                    { label: "8", val: 8 },
-                    { label: "10", val: 10 },
-                    { label: "Alle", val: 0 },
-                  ].map((opt) => (
-                    <button
-                      key={opt.val}
-                      type="button"
-                      onClick={() => {
-                        saveExercisePrefs((prev) => ({ ...prev, quickLimit: opt.val }));
-                        setShowQuickLimitPicker(false);
-                      }}
-                      className={`h-9 rounded-xl text-xs font-bold border transition-all ${
-                        (exercisePrefs?.quickLimit ?? 6) === opt.val
-                          ? "bg-gradient-to-r from-indigo-500 to-violet-600 text-white border-transparent shadow-sm shadow-indigo-500/25"
-                          : "bg-slate-100 dark:bg-neutral-800 text-slate-600 dark:text-neutral-300 border-slate-200 dark:border-neutral-700"
-                      }`}
-                    >
-                      {opt.label}
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-
-            <div className="space-y-2 pt-1 border-t border-slate-200/60 dark:border-neutral-800">
-              <button
-                type="button"
-                onClick={() => setShowExercisesEditor((v) => !v)}
-                className="w-full flex items-center justify-between py-1 text-left"
-              >
-                <span className="text-xs font-medium text-slate-700 dark:text-neutral-300">
-                  Eigene Übungen verwalten
-                </span>
-                <span className="inline-flex items-center gap-1 text-xs font-semibold text-indigo-500">
-                  {(exercisePrefs?.custom?.gym?.length || 0) +
-                    (exercisePrefs?.custom?.free?.length || 0)}{" "}
-                  gespeichert
-                  <ChevronDown
-                    size={13}
-                    className={`transition-transform ${showExercisesEditor ? "rotate-180" : ""}`}
-                  />
-                </span>
-              </button>
-              {showExercisesEditor && (
-                <div className="space-y-2.5 pt-1">
-                  <div className="grid grid-cols-2 gap-1.5">
-                    {[
-                      { key: "gym", label: "Gym" },
-                      { key: "free", label: "Freies Training" },
-                    ].map((t) => (
-                      <button
-                        key={t.key}
-                        type="button"
-                        onClick={() => setExerciseDiscTab(t.key)}
-                        className={`h-8 rounded-xl text-xs font-semibold border transition-all ${
-                          exerciseDiscTab === t.key
-                            ? "bg-indigo-500/15 border-indigo-500/40 text-indigo-600 dark:text-indigo-300"
-                            : "bg-slate-100 dark:bg-neutral-800 border-slate-200 dark:border-neutral-700 text-slate-500"
-                        }`}
-                      >
-                        {t.label}
-                      </button>
-                    ))}
-                  </div>
-
-                  <div className="flex gap-1.5">
-                    <Input
-                      size="sm"
-                      variant="bordered"
-                      placeholder="Neue Übung hinzufügen…"
-                      value={newCustomExercise}
-                      onValueChange={setNewCustomExercise}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter") {
-                          e.preventDefault();
-                          if (newCustomExercise.trim()) {
-                            addCustomExercise(exerciseDiscTab, newCustomExercise);
-                            setNewCustomExercise("");
-                          }
-                        }
-                      }}
-                    />
-                    <Button
-                      size="sm"
-                      color="secondary"
-                      onPress={() => {
-                        if (newCustomExercise.trim()) {
-                          addCustomExercise(exerciseDiscTab, newCustomExercise);
-                          setNewCustomExercise("");
-                        }
-                      }}
-                    >
-                      +
-                    </Button>
-                  </div>
-
-                  {(exercisePrefs?.custom?.[exerciseDiscTab] || []).length === 0 ? (
-                    <p className="text-[11px] text-slate-400">
-                      Noch keine eigenen Übungen gespeichert. Neue Übungen aus dem Training erscheinen automatisch hier.
-                    </p>
-                  ) : (
-                    <div className="flex flex-wrap gap-1.5">
-                      {(exercisePrefs?.custom?.[exerciseDiscTab] || []).map((exName) => (
-                        <span
-                          key={exName}
-                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-xs font-medium bg-slate-100 dark:bg-neutral-800 text-slate-700 dark:text-neutral-200 border border-slate-200 dark:border-neutral-700"
-                        >
-                          {exName}
-                          <button
-                            type="button"
-                            onClick={() => removeCustomExercise(exerciseDiscTab, exName)}
-                            aria-label={`${exName} entfernen`}
-                            className="text-slate-400 hover:text-rose-500"
-                          >
-                            ×
-                          </button>
-                        </span>
-                      ))}
-                    </div>
-                  )}
                 </div>
               )}
             </div>
@@ -778,8 +644,11 @@ export default function SettingsPage() {
                 </span>
               </button>
               {showQuickLimitPicker && (
-                <div className="grid grid-cols-5 gap-1.5">
+                <div className="grid grid-cols-4 gap-1.5">
                   {[
+                    { label: "1", val: 1 },
+                    { label: "2", val: 2 },
+                    { label: "3", val: 3 },
                     { label: "4", val: 4 },
                     { label: "6", val: 6 },
                     { label: "8", val: 8 },

@@ -448,6 +448,85 @@ if ($type === 'exercise_prefs') {
 }
 
 // =======================================================
+// 🎯 CHALLENGES (type=challenges)
+// =======================================================
+if ($type === 'challenges') {
+  $conn->query("CREATE TABLE IF NOT EXISTS user_challenges (
+    id INT(11) NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    user_id INT(11) NOT NULL,
+    title VARCHAR(160) NOT NULL,
+    mode VARCHAR(20) NOT NULL DEFAULT 'total',
+    target_value DECIMAL(10,2) NOT NULL DEFAULT 100,
+    unit VARCHAR(20) NOT NULL DEFAULT 'reps',
+    period VARCHAR(20) NOT NULL DEFAULT 'month',
+    exercise_name VARCHAR(120) DEFAULT NULL,
+    discipline VARCHAR(40) DEFAULT NULL,
+    created_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
+    KEY idx_challenges_user (user_id)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci");
+
+  switch ($method) {
+    case 'GET':
+      $stmt = $conn->prepare("SELECT id, title, mode, target_value AS target, unit, period, exercise_name AS exerciseName, discipline FROM user_challenges WHERE user_id = ? ORDER BY id DESC");
+      $stmt->bind_param("i", $userId);
+      $stmt->execute();
+      $res = $stmt->get_result();
+      $rows = [];
+      while ($r = $res->fetch_assoc()) {
+        $r["target"] = (float)$r["target"];
+        $rows[] = $r;
+      }
+      $stmt->close();
+      echo json_encode($rows);
+      exit;
+
+    case 'POST':
+      $input = json_decode(file_get_contents("php://input"), true) ?: [];
+      $title = trim((string)($input["title"] ?? ""));
+      if ($title === "") {
+        http_response_code(400);
+        echo json_encode(["error" => "Title required"]);
+        exit;
+      }
+      $id = intval($input["id"] ?? 0);
+      $mode = (string)($input["mode"] ?? "total");
+      $target = (float)($input["target"] ?? 100);
+      $unit = (string)($input["unit"] ?? "reps");
+      $period = (string)($input["period"] ?? "month");
+      $exName = isset($input["exerciseName"]) && $input["exerciseName"] !== "" ? (string)$input["exerciseName"] : null;
+      $disc = isset($input["discipline"]) && $input["discipline"] !== "" ? (string)$input["discipline"] : null;
+
+      if ($id > 0) {
+        $stmt = $conn->prepare("UPDATE user_challenges SET title = ?, mode = ?, target_value = ?, unit = ?, period = ?, exercise_name = ?, discipline = ? WHERE id = ? AND user_id = ?");
+        $stmt->bind_param("ssdssssii", $title, $mode, $target, $unit, $period, $exName, $disc, $id, $userId);
+        $stmt->execute();
+        $stmt->close();
+        echo json_encode(["ok" => true, "id" => $id]);
+        exit;
+      }
+
+      $stmt = $conn->prepare("INSERT INTO user_challenges (user_id, title, mode, target_value, unit, period, exercise_name, discipline) VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
+      $stmt->bind_param("issdssss", $userId, $title, $mode, $target, $unit, $period, $exName, $disc);
+      $stmt->execute();
+      $newId = $conn->insert_id;
+      $stmt->close();
+      echo json_encode(["ok" => true, "id" => $newId]);
+      exit;
+
+    case 'DELETE':
+      $id = intval($query["id"] ?? 0);
+      if ($id > 0) {
+        $stmt = $conn->prepare("DELETE FROM user_challenges WHERE id = ? AND user_id = ?");
+        $stmt->bind_param("ii", $id, $userId);
+        $stmt->execute();
+        $stmt->close();
+      }
+      echo json_encode(["ok" => true]);
+      exit;
+  }
+}
+
+// =======================================================
 // 📅 GEPLANTE TESTWOCHEN (type=planned_test_weeks)
 // =======================================================
 if ($type === 'planned_test_weeks') {

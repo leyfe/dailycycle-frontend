@@ -3,7 +3,8 @@ import React, { useContext, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Routes, Route, useLocation } from "react-router-dom";
 import toast, { Toaster, useToasterStore } from "react-hot-toast";
-import { AppProvider } from "./context/AppContext";
+import { WifiOff, RefreshCw } from "lucide-react";
+import { AppContext, AppProvider } from "./context/AppContext";
 import { AuthContext } from "./context/AuthContext";
 
 import LoginPage from "./pages/LoginPage";
@@ -15,6 +16,49 @@ import ActiveSessionBar from "./components/gym/ActiveSessionBar";
 import BottomNav from "./components/layout/BottomNav";
 import Background from "./components/ui/Background";
 import HabitIntensityModal from "./components/habits/HabitIntensityModal";
+
+function OfflineSyncBadge() {
+  const { isOnline, pendingSyncCount, isSyncing, flushOfflineQueue } =
+    useContext(AppContext);
+
+  if (isOnline && pendingSyncCount === 0 && !isSyncing) return null;
+
+  return (
+    <div className="fixed top-[calc(env(safe-area-inset-top)+8px)] left-1/2 -translate-x-1/2 z-40 pointer-events-none">
+      <button
+        type="button"
+        onClick={() => {
+          if (isOnline && pendingSyncCount > 0 && !isSyncing) {
+            flushOfflineQueue();
+          }
+        }}
+        className={`pointer-events-auto inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold backdrop-blur-md border shadow-sm transition-all ${
+          !isOnline
+            ? "bg-amber-500/15 border-amber-500/30 text-amber-600 dark:text-amber-300"
+            : "bg-indigo-500/15 border-indigo-500/30 text-indigo-600 dark:text-indigo-300 active:scale-95"
+        }`}
+      >
+        {!isOnline ? (
+          <>
+            <WifiOff size={12} />
+            <span>
+              Offline{pendingSyncCount > 0 ? ` · ${pendingSyncCount} ausstehend` : ""}
+            </span>
+          </>
+        ) : (
+          <>
+            <RefreshCw size={12} className={isSyncing ? "animate-spin" : ""} />
+            <span>
+              {isSyncing
+                ? "Synchronisiere…"
+                : `${pendingSyncCount} ausstehend`}
+            </span>
+          </>
+        )}
+      </button>
+    </div>
+  );
+}
 
 function ToastAutoCleaner() {
   const { toasts } = useToasterStore();
@@ -70,6 +114,7 @@ export default function App() {
   return (
     <AppProvider>
       <Background />
+      <OfflineSyncBadge />
 
       <div
         ref={scrollRef}

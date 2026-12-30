@@ -26,6 +26,61 @@ export function AppProvider({ children }) {
     lsGet("dailycycle.gymConfig", { split: "ppl", daysPerWeek: 4 })
   );
 
+  // Benutzer-Challenges: [{ id, title, mode: 'total'|'daily', target, unit, period: 'month'|'week', exerciseName, discipline }]
+  const [challenges, setChallenges] = useState(() =>
+    lsGet("dailycycle.challenges", [])
+  );
+
+  const saveChallenge = async (payload) => {
+    const isUpdate = Boolean(payload.id);
+    const tempId = payload.id || `ch_${Date.now()}`;
+    const item = {
+      id: tempId,
+      title: String(payload.title || "").trim(),
+      mode: payload.mode === "daily" ? "daily" : "total",
+      target: Number(payload.target || 0),
+      unit: payload.unit || "reps",
+      period: payload.period === "week" ? "week" : "month",
+      exerciseName: payload.exerciseName || null,
+      discipline: payload.discipline || null,
+    };
+    setChallenges((prev) => {
+      const updated = isUpdate
+        ? (prev || []).map((c) => (String(c.id) === String(tempId) ? item : c))
+        : [item, ...(prev || [])];
+      lsSet("dailycycle.challenges", updated);
+      return updated;
+    });
+    try {
+      const res = await apiAuth("?type=challenges", {
+        method: "POST",
+        body: JSON.stringify(item),
+      });
+      if (!isUpdate && res?.id) {
+        setChallenges((prev) => {
+          const updated = prev.map((c) =>
+            c.id === tempId ? { ...c, id: res.id } : c
+          );
+          lsSet("dailycycle.challenges", updated);
+          return updated;
+        });
+      }
+    } catch {}
+  };
+
+  const deleteChallenge = async (id) => {
+    setChallenges((prev) => {
+      const updated = (prev || []).filter((c) => String(c.id) !== String(id));
+      lsSet("dailycycle.challenges", updated);
+      return updated;
+    });
+    try {
+      if (typeof id === "number" || /^\d+$/.test(String(id))) {
+        await apiAuth(`?type=challenges&id=${id}`, { method: "DELETE" });
+      }
+    } catch {}
+  };
+
   // Benutzer-Übungs-Präferenzen: { custom: { gym: [], free: [] }, hidden: { gym: [], free: [] }, quickLimit: 6 }
   const DEFAULT_EXERCISE_PREFS = {
     custom: { gym: [], free: [] },
@@ -461,15 +516,125 @@ export function AppProvider({ children }) {
     localStorage.setItem("dailycycle.accentColor", accentColor);
   }, [accentColor]);
 
-  // Hilfsfunktion: alle API-Calls automatisch mit Token
+  // Offline-Queue in localStorage + automatische Synchronisation bei Reconnect
+  const OFFLINE_QUEUE_KEY = "dailycycle.offlineQueue";
+  const syncingQueueRef = useRef(false);
+  const [isOnline, setIsOnline] = useState(() =>
+    typeof navigator !== "undefined" ? navigator.onLine : true
+  );
+  const [pendingSyncCount, setPendingSyncCount] = useState(() => {
+    const q = lsGet(OFFLINE_QUEUE_KEY, []);
+    return Array.isArray(q) ? q.length : 0;
+  });
+  const [isSyncing, setIsSyncing] = useState(false);
+
+  const enqueueOfflineMutation = (path, options = {}) => {
+    const queue = lsGet(OFFLINE_QUEUE_KEY, []);
+    queue.push({
+      id: `q_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      path,
+      method: (options.method || "POST").toUpperCase(),
+      body: options.body || null,
+    });
+    lsSet(OFFLINE_QUEUE_KEY, queue);
+    setPendingSyncCount(queue.length);
+  };
+
+  // Hilfsfunktion: alle API-Calls automatisch mit Token (und Offline-Queue für Mutationen)
   const apiAuth = async (path, options = {}) => {
+    const method = (options.method || "GET").toUpperCase();
+    const isMutation = method !== "GET" && !options._fromQueue;
+
+    if (isMutation && typeof navigator !== "undefined" && !navigator.onLine) {
+      enqueueOfflineMutation(path, options);
+      return { ok: true, queued: true };
+    }
+
     const headers = {
       "Content-Type": "application/json",
       ...(options.headers || {}),
     };
     if (token) headers["Authorization"] = `Bearer ${token}`;
-    return await api(path, { ...options, headers });
+
+    try {
+      return await api(path, { ...options, headers });
+    } catch (err) {
+      const isNetworkErr =
+        (typeof navigator !== "undefined" && !navigator.onLine) ||
+        err instanceof TypeError ||
+        /fetch|network/i.test(err?.message || "");
+      if (isMutation && isNetworkErr) {
+        enqueueOfflineMutation(path, options);
+        return { ok: true, queued: true };
+      }
+      throw err;
+    }
   };
+
+  const flushOfflineQueue = async () => {
+    if (syncingQueueRef.current) return;
+    if (typeof navigator !== "undefined" && !navigator.onLine) return;
+    if (!token) return;
+    const queue = lsGet(OFFLINE_QUEUE_KEY, []);
+    if (!Array.isArray(queue) || queue.length === 0) return;
+
+    syncingQueueRef.current = true;
+    setIsSyncing(true);
+    const remaining = [];
+    let syncedCount = 0;
+
+    try {
+      for (let i = 0; i < queue.length; i++) {
+        const item = queue[i];
+        try {
+          await apiAuth(item.path, {
+            method: item.method,
+            body: item.body,
+            _fromQueue: true,
+          });
+          syncedCount++;
+        } catch (err) {
+          const isNetworkErr =
+            (typeof navigator !== "undefined" && !navigator.onLine) ||
+            err instanceof TypeError ||
+            /fetch|network/i.test(err?.message || "");
+          if (isNetworkErr) {
+            remaining.push(...queue.slice(i));
+            break;
+          }
+        }
+      }
+      lsSet(OFFLINE_QUEUE_KEY, remaining);
+      setPendingSyncCount(remaining.length);
+      if (syncedCount > 0 && remaining.length === 0) {
+        toast.success(
+          syncedCount === 1
+            ? "Offline-Änderung synchronisiert"
+            : `${syncedCount} Offline-Änderungen synchronisiert`
+        );
+        loadAll();
+      }
+    } finally {
+      syncingQueueRef.current = false;
+      setIsSyncing(false);
+    }
+  };
+
+  useEffect(() => {
+    const onOnline = () => {
+      setIsOnline(true);
+      flushOfflineQueue();
+    };
+    const onOffline = () => {
+      setIsOnline(false);
+    };
+    window.addEventListener("online", onOnline);
+    window.addEventListener("offline", onOffline);
+    return () => {
+      window.removeEventListener("online", onOnline);
+      window.removeEventListener("offline", onOffline);
+    };
+  }, [token]);
 
   const loadAll = async () => {
     try {
@@ -502,13 +667,19 @@ export function AppProvider({ children }) {
       // Try loading sessions, split_schedule & test_days from backend
       try {
         const remoteSessions = await apiAuth("?type=habit_session");
-        if (Array.isArray(remoteSessions) && remoteSessions.length > 0) {
+        if (Array.isArray(remoteSessions)) {
           const localSessions = lsGet("dailycycle.sessions", []);
           const localById = new Map(localSessions.map((s) => [String(s.id), s]));
-          const merged = remoteSessions.map((rs) => ({
-            ...rs,
-            ...(localById.get(String(rs.id)) || {}),
-          }));
+          const pendingLocal = localSessions.filter((s) =>
+            String(s.id || "").startsWith("temp_")
+          );
+          const merged = [
+            ...pendingLocal,
+            ...remoteSessions.map((rs) => ({
+              ...rs,
+              ...(localById.get(String(rs.id)) || {}),
+            })),
+          ];
           setSessions(merged);
           lsSet("dailycycle.sessions", merged);
         }
@@ -571,6 +742,20 @@ export function AppProvider({ children }) {
       } catch {}
 
       try {
+        const remoteChallenges = await apiAuth("?type=challenges");
+        if (Array.isArray(remoteChallenges)) {
+          setChallenges((prev) => {
+            const pendingLocal = (prev || []).filter((c) =>
+              String(c.id || "").startsWith("ch_")
+            );
+            const merged = [...pendingLocal, ...remoteChallenges];
+            lsSet("dailycycle.challenges", merged);
+            return merged;
+          });
+        }
+      } catch {}
+
+      try {
         const remoteExPrefs = await apiAuth("?type=exercise_prefs");
         if (remoteExPrefs && typeof remoteExPrefs === "object") {
           const mergedPrefs = {
@@ -592,7 +777,9 @@ export function AppProvider({ children }) {
   };
 
   useEffect(() => {
-    if (token) loadAll();
+    if (token) {
+      flushOfflineQueue().finally(() => loadAll());
+    }
   }, [token]);
 
   useEffect(() => {
@@ -882,7 +1069,7 @@ export function AppProvider({ children }) {
 
   const deleteSession = async (sessionId) => {
     setSessions((prev) => {
-      const updated = prev.filter((s) => s.id !== sessionId);
+      const updated = prev.filter((s) => String(s.id) !== String(sessionId));
       lsSet("dailycycle.sessions", updated);
       return updated;
     });
@@ -1054,6 +1241,9 @@ export function AppProvider({ children }) {
         sessions,
         gymConfig,
         setGymConfig,
+        challenges,
+        saveChallenge,
+        deleteChallenge,
         exercisePrefs,
         saveExercisePrefs,
         addCustomExercise,
@@ -1090,6 +1280,10 @@ export function AppProvider({ children }) {
         deleteSession,
         loadAll,
         resetToday,
+        isOnline,
+        pendingSyncCount,
+        isSyncing,
+        flushOfflineQueue,
         theme,
         setTheme,
         toggleTheme: () => setTheme((prev) => (prev === "light" ? "dark" : "light")),
