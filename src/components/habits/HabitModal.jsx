@@ -13,6 +13,7 @@ import {
 } from "@nextui-org/react";
 import { AppContext } from "../../context/AppContext";
 import HabitCard from "./HabitCard";
+import SheetHandle from "../ui/SheetHandle";
 import * as Icons from "lucide-react";
 import { ChevronDown } from "lucide-react";
 import {
@@ -177,7 +178,8 @@ export default function HabitModal({
       <ModalContent className="bg-white dark:bg-neutral-900 border border-slate-200 dark:border-neutral-800 rounded-t-3xl sm:rounded-2xl max-h-[90dvh]">
         {(onClose) => (
           <>
-            <ModalHeader className="flex items-center gap-3 px-4 pt-4 pb-3 border-b border-slate-100 dark:border-neutral-800/80">
+            <SheetHandle onClose={onClose} />
+            <ModalHeader className="flex items-center gap-3 px-4 pt-2 pb-3 border-b border-slate-100 dark:border-neutral-800/80">
               <div className={`p-2 rounded-xl border ${activeMeta.badgeClass}`}>
                 <HeaderIcon size={18} />
               </div>
@@ -369,8 +371,8 @@ export default function HabitModal({
                       </Select>
                     )}
 
-                    <div className="grid grid-cols-2 gap-2.5">
-                      <label className="block">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                      <label className="block min-w-0">
                         <span className="block text-[11px] font-semibold text-slate-500 dark:text-neutral-400 mb-1.5">
                           Beginnt am
                         </span>
@@ -380,10 +382,10 @@ export default function HabitModal({
                           onChange={(e) =>
                             handleChange("start_date", e.target.value)
                           }
-                          className="w-full h-10 px-3 rounded-xl text-sm font-medium border border-slate-200/80 dark:border-neutral-700/70 bg-slate-50/80 dark:bg-neutral-800/70 text-slate-900 dark:text-white focus:outline-none focus:border-indigo-400/80 dark:focus:border-indigo-500/60 focus:ring-2 focus:ring-indigo-500/15 transition-all"
+                          className="block box-border w-full min-w-0 max-w-full h-10 px-3 rounded-xl text-sm font-medium border border-slate-200/80 dark:border-neutral-700/70 bg-slate-50/80 dark:bg-neutral-800/70 text-slate-900 dark:text-white focus:outline-none focus:border-indigo-400/80 dark:focus:border-indigo-500/60 focus:ring-2 focus:ring-indigo-500/15 transition-all"
                         />
                       </label>
-                      <label className="block">
+                      <label className="block min-w-0">
                         <span className="block text-[11px] font-semibold text-slate-500 dark:text-neutral-400 mb-1.5">
                           Endet am
                         </span>
@@ -393,7 +395,7 @@ export default function HabitModal({
                           onChange={(e) =>
                             handleChange("end_date", e.target.value)
                           }
-                          className="w-full h-10 px-3 rounded-xl text-sm font-medium border border-slate-200/80 dark:border-neutral-700/70 bg-slate-50/80 dark:bg-neutral-800/70 text-slate-900 dark:text-white focus:outline-none focus:border-indigo-400/80 dark:focus:border-indigo-500/60 focus:ring-2 focus:ring-indigo-500/15 transition-all"
+                          className="block box-border w-full min-w-0 max-w-full h-10 px-3 rounded-xl text-sm font-medium border border-slate-200/80 dark:border-neutral-700/70 bg-slate-50/80 dark:bg-neutral-800/70 text-slate-900 dark:text-white focus:outline-none focus:border-indigo-400/80 dark:focus:border-indigo-500/60 focus:ring-2 focus:ring-indigo-500/15 transition-all"
                         />
                       </label>
                     </div>

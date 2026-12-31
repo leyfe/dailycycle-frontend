@@ -25,7 +25,7 @@ function OfflineSyncBadge() {
   if (isOnline && pendingSyncCount === 0 && !isSyncing) return null;
 
   return (
-    <div className="sticky top-[env(safe-area-inset-top)] z-40 w-full max-w-3xl mx-auto px-4 pt-2">
+    <div className="sticky top-[env(safe-area-inset-top)] z-40 w-full max-w-3xl mx-auto px-4 pt-0 pb-1.5">
       <button
         type="button"
         onClick={() => {

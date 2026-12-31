@@ -23,6 +23,7 @@ import {
 } from "lucide-react";
 import BottomNav from "../components/layout/BottomNav";
 import Background from "../components/ui/Background";
+import SheetHandle from "../components/ui/SheetHandle";
 import HabitIntensityModal from "../components/habits/HabitIntensityModal";
 import { AppContext } from "../context/AppContext";
 import { toast } from "react-hot-toast";
@@ -618,7 +619,8 @@ export default function CalendarPage() {
         <ModalContent className="bg-white dark:bg-neutral-900 border border-slate-200 dark:border-neutral-800 rounded-t-3xl sm:rounded-2xl max-h-[88dvh]">
           {(onClose) => (
             <>
-              <ModalHeader className="font-bold">Split-Wechsel planen</ModalHeader>
+              <SheetHandle onClose={onClose} />
+              <ModalHeader className="font-bold pt-2">Split-Wechsel planen</ModalHeader>
               <ModalBody className="space-y-4">
                 <Input
                   type="date"

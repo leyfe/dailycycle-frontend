@@ -13,6 +13,7 @@ import {
   Input,
 } from "@nextui-org/react";
 import { toast } from "react-hot-toast";
+import SheetHandle from "../components/ui/SheetHandle";
 import {
   Palette,
   Moon,
@@ -906,7 +907,8 @@ export default function SettingsPage() {
         <ModalContent className="bg-white dark:bg-neutral-900 border border-slate-200 dark:border-neutral-800 rounded-t-3xl sm:rounded-2xl">
           {(closeModal) => (
             <>
-              <ModalHeader className="text-base font-bold text-slate-900 dark:text-white px-4 pt-4 pb-2">
+              <SheetHandle onClose={closeModal} />
+              <ModalHeader className="text-base font-bold text-slate-900 dark:text-white px-4 pt-2 pb-2">
                 {groupModalDraft.id ? "Gruppe bearbeiten" : "Neue Gruppe"}
               </ModalHeader>
               <ModalBody className="space-y-4 px-4 pt-1">

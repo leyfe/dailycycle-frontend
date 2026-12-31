@@ -29,6 +29,7 @@ import {
 import { toast } from "react-hot-toast";
 import BottomNav from "../components/layout/BottomNav";
 import Background from "../components/ui/Background";
+import SheetHandle from "../components/ui/SheetHandle";
 import HabitIntensityModal from "../components/habits/HabitIntensityModal";
 import TestDayModal from "../components/gym/TestDayModal";
 import { AppContext } from "../context/AppContext";
@@ -2596,7 +2597,8 @@ export default function StatsPage() {
           {(closeModal) =>
             lastRunComparison && (
               <>
-                <ModalHeader className="flex items-center justify-between gap-3 px-4 pt-4 pb-2">
+                <SheetHandle onClose={closeModal} />
+                <ModalHeader className="flex items-center justify-between gap-3 px-4 pt-2 pb-2">
                   <div className="flex items-center gap-3">
                     <div className="p-2 rounded-xl bg-emerald-500/15 text-emerald-500 border border-emerald-500/30">
                       <Icons.Footprints size={18} />
@@ -2759,7 +2761,8 @@ export default function StatsPage() {
         <ModalContent className="bg-white dark:bg-neutral-900 border border-slate-200 dark:border-neutral-800 rounded-t-3xl sm:rounded-2xl max-h-[90dvh]">
           {(closeModal) => (
             <>
-              <ModalHeader className="flex items-center gap-3 px-4 pt-4 pb-2">
+              <SheetHandle onClose={closeModal} />
+              <ModalHeader className="flex items-center gap-3 px-4 pt-2 pb-2">
                 <div
                   className={`p-2 rounded-xl border ${
                     activeKpiModal === "streak"

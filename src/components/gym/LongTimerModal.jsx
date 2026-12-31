@@ -10,6 +10,7 @@ import {
   ModalHeader,
 } from "@nextui-org/react";
 import { Clock } from "lucide-react";
+import SheetHandle from "../ui/SheetHandle";
 
 const PRESETS = [30, 45, 60, 75, 90];
 
@@ -47,7 +48,8 @@ export default function LongTimerModal({
       className="max-w-[calc(100vw-32px)] sm:max-w-sm"
     >
       <ModalContent className="bg-white dark:bg-neutral-900 border border-slate-200 dark:border-neutral-800 rounded-2xl">
-        <ModalHeader className="flex items-center gap-2.5 px-4 pt-4 pb-1">
+        <SheetHandle onClose={() => onCancel?.()} />
+        <ModalHeader className="flex items-center gap-2.5 px-4 pt-2 pb-1">
           <div className="p-2 rounded-xl bg-amber-500/15 text-amber-500 shrink-0">
             <Clock size={18} />
           </div>

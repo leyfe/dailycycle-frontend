@@ -15,6 +15,7 @@ import { AppContext } from "../../context/AppContext";
 import { weekIsoList } from "@/utils/habitUtils";
 import { GYM_SPLITS, GYM_SPLIT_LIST, BONUS_GYM_SUGGESTIONS, getNextSplitDay } from "@/utils/gymSplits";
 import ButtonConfetti from "../habits/ButtonConfetti";
+import SheetHandle from "../ui/SheetHandle";
 
 const DAY_LABELS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 
@@ -37,6 +38,7 @@ export default function GymSplitCard({ onLogSplitDay }) {
     gymConfig,
     setGymConfig,
     sessions,
+    activeSession,
     activeDate,
     detailedStreaks,
     getSplitForDate,
@@ -99,11 +101,21 @@ export default function GymSplitCard({ onLogSplitDay }) {
       if (match) counts[match] += 1;
     }
     const minDone = Math.min(...split.days.map((d) => counts[d] || 0));
-    const open = split.days.filter((d) => (counts[d] || 0) === minDone);
+    let open = split.days.filter((d) => (counts[d] || 0) === minDone);
+
+    // Wenn gerade eine Gym-Session mit einem Split-Tag läuft, diesen aus der Auswahl nehmen
+    const runningFocus =
+      activeSession?.discipline === "gym" && activeSession?.focus
+        ? String(activeSession.focus).trim().toLowerCase()
+        : "";
+    if (runningFocus) {
+      open = open.filter((d) => d.toLowerCase() !== runningFocus);
+    }
+
     return open.includes(nextDay)
       ? [nextDay, ...open.filter((d) => d !== nextDay)]
       : open;
-  }, [split.days, weekGymSessions, nextDay]);
+  }, [split.days, weekGymSessions, nextDay, activeSession]);
 
   const bonusSuggestions = BONUS_GYM_SUGGESTIONS.filter(
     (b) => !split.days.includes(b)
@@ -306,7 +318,8 @@ export default function GymSplitCard({ onLogSplitDay }) {
         <ModalContent className="bg-white dark:bg-neutral-900 border border-slate-200 dark:border-neutral-800 rounded-t-3xl sm:rounded-2xl max-h-[85dvh]">
           {(onClose) => (
             <>
-              <ModalHeader className="font-bold text-slate-900 dark:text-white">
+              <SheetHandle onClose={onClose} />
+              <ModalHeader className="font-bold text-slate-900 dark:text-white pt-2">
                 Gym Split & Trainingstage
               </ModalHeader>
               <ModalBody className="space-y-5">

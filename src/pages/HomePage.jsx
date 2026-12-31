@@ -8,6 +8,7 @@ import HabitModal from "../components/habits/HabitModal.jsx";
 import HabitIntensityModal from "../components/habits/HabitIntensityModal.jsx";
 import GymSplitCard from "../components/gym/GymSplitCard.jsx";
 import Background from "../components/ui/Background.jsx";
+import SheetHandle from "../components/ui/SheetHandle.jsx";
 import {
   Button,
   Card,
@@ -832,7 +833,7 @@ export default function HomePage() {
                 setEditHabit(null);
                 setShowHabitModal(true);
               }}
-              className="text-xs text-slate-500 dark:text-neutral-400 hover:text-indigo-500"
+              className="py-1.5 px-2.5 -mr-2 rounded-xl text-xs font-medium text-slate-500 dark:text-neutral-400 hover:text-indigo-500 active:scale-95 transition-all cursor-pointer touch-manipulation"
             >
               + Routine
             </button>
@@ -896,7 +897,7 @@ export default function HomePage() {
                 setShowChallengeDetails(false);
                 setShowChallengeModal(true);
               }}
-              className="text-xs text-slate-500 dark:text-neutral-400 hover:text-amber-500 transition-colors"
+              className="py-1.5 px-2.5 -mr-2 rounded-xl text-xs font-medium text-slate-500 dark:text-neutral-400 hover:text-amber-500 active:scale-95 transition-all cursor-pointer touch-manipulation"
             >
               + Challenge
             </button>
@@ -1101,6 +1102,7 @@ export default function HomePage() {
       {/* Challenge anlegen / bearbeiten Modal (im gleichen Design wie HabitModal) */}
       <Modal
         isOpen={showChallengeModal}
+        onOpenChange={(open) => setShowChallengeModal(open)}
         onClose={() => setShowChallengeModal(false)}
         placement="bottom-center"
         backdrop="blur"
@@ -1108,7 +1110,8 @@ export default function HomePage() {
         className="max-w-full sm:max-w-lg m-0 sm:m-auto"
       >
         <ModalContent className="bg-white dark:bg-neutral-900 border border-slate-200 dark:border-neutral-800 rounded-t-3xl sm:rounded-2xl max-h-[90dvh]">
-          <ModalHeader className="flex items-center gap-3 px-4 pt-4 pb-3 border-b border-slate-100 dark:border-neutral-800/80">
+          <SheetHandle onClose={() => setShowChallengeModal(false)} />
+          <ModalHeader className="flex items-center gap-3 px-4 pt-2 pb-3 border-b border-slate-100 dark:border-neutral-800/80">
             <div className="p-2 rounded-xl bg-amber-500/15 text-amber-500 border border-amber-500/30">
               <Target size={18} />
             </div>
@@ -1445,8 +1448,8 @@ export default function HomePage() {
                   </div>
 
                   {/* Start- & Enddatum */}
-                  <div className="grid grid-cols-2 gap-2.5">
-                    <label className="block">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <label className="block min-w-0">
                       <span className="block text-[11px] font-semibold text-slate-500 dark:text-neutral-400 mb-1.5">
                         Startdatum
                       </span>
@@ -1462,10 +1465,10 @@ export default function HomePage() {
                             return { ...next, title: buildChallengeTitle(next) };
                           });
                         }}
-                        className="w-full h-10 px-3 rounded-xl text-sm font-medium border border-slate-200/80 dark:border-neutral-700/70 bg-slate-50/80 dark:bg-neutral-800/70 text-slate-900 dark:text-white focus:outline-none focus:border-amber-400/80 dark:focus:border-amber-500/60 focus:ring-2 focus:ring-amber-500/15 transition-all"
+                        className="block box-border w-full min-w-0 max-w-full h-10 px-3 rounded-xl text-sm font-medium border border-slate-200/80 dark:border-neutral-700/70 bg-slate-50/80 dark:bg-neutral-800/70 text-slate-900 dark:text-white focus:outline-none focus:border-amber-400/80 dark:focus:border-amber-500/60 focus:ring-2 focus:ring-amber-500/15 transition-all"
                       />
                     </label>
-                    <label className="block">
+                    <label className="block min-w-0">
                       <span className="block text-[11px] font-semibold text-slate-500 dark:text-neutral-400 mb-1.5">
                         Enddatum
                       </span>
@@ -1476,7 +1479,7 @@ export default function HomePage() {
                         onChange={(e) =>
                           setChallengeDraft((d) => ({ ...d, endDate: e.target.value }))
                         }
-                        className="w-full h-10 px-3 rounded-xl text-sm font-medium border border-slate-200/80 dark:border-neutral-700/70 bg-slate-50/80 dark:bg-neutral-800/70 text-slate-900 dark:text-white focus:outline-none focus:border-amber-400/80 dark:focus:border-amber-500/60 focus:ring-2 focus:ring-amber-500/15 transition-all"
+                        className="block box-border w-full min-w-0 max-w-full h-10 px-3 rounded-xl text-sm font-medium border border-slate-200/80 dark:border-neutral-700/70 bg-slate-50/80 dark:bg-neutral-800/70 text-slate-900 dark:text-white focus:outline-none focus:border-amber-400/80 dark:focus:border-amber-500/60 focus:ring-2 focus:ring-amber-500/15 transition-all"
                       />
                     </label>
                   </div>

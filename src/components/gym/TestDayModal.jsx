@@ -16,6 +16,7 @@ import { toast } from "react-hot-toast";
 import { AppContext } from "../../context/AppContext";
 import { toISO } from "../index";
 import { GYM_SPLITS, getExercisesForDay } from "@/utils/gymSplits";
+import SheetHandle from "../ui/SheetHandle";
 
 export default function TestDayModal({
   isOpen,
@@ -127,7 +128,8 @@ export default function TestDayModal({
       <ModalContent className="bg-white dark:bg-neutral-900 border border-slate-200 dark:border-neutral-800 rounded-t-3xl sm:rounded-2xl max-h-[90dvh]">
         {(closeModal) => (
           <>
-            <ModalHeader className="flex items-center gap-3 px-4 pt-4 pb-2">
+            <SheetHandle onClose={closeModal} />
+            <ModalHeader className="flex items-center gap-3 px-4 pt-2 pb-2">
               <div className="p-2 rounded-xl bg-amber-500/15 text-amber-500 border border-amber-500/30">
                 <Trophy size={18} />
               </div>

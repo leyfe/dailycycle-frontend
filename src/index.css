@@ -211,6 +211,7 @@ html, body, #root + #app-scroll */
 
 .animate-exercise-expand {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   animation: exerciseExpand 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
@@ -241,4 +242,8 @@ section[role="dialog"],
 [data-slot="backdrop"],
 [data-slot="wrapper"] {
   z-index: 100 !important;
+}
+
+section[role="dialog"] > button[aria-label="Close"] {
+  display: none !important;
 }
