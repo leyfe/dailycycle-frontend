@@ -1,7 +1,19 @@
 // Lightweight Network-First Service Worker for Offline App Shell
-const CACHE_NAME = "dailycycle-shell-v1";
+const CACHE_NAME = "dailycycle-shell-v2";
+const PRECACHE_URLS = [
+  "./",
+  "./index.html",
+  "./apple-touch-icon.png",
+  "./favicon.ico",
+  "./favicon.svg",
+];
 
 self.addEventListener("install", (event) => {
+  event.waitUntil(
+    caches
+      .open(CACHE_NAME)
+      .then((cache) => cache.addAll(PRECACHE_URLS).catch(() => {}))
+  );
   self.skipWaiting();
 });
 
@@ -33,6 +45,16 @@ self.addEventListener("fetch", (event) => {
         }
         return res;
       })
-      .catch(() => caches.match(req))
+      .catch(async () => {
+        const cached = await caches.match(req);
+        if (cached) return cached;
+        if (req.mode === "navigate") {
+          return (
+            (await caches.match("./index.html")) ||
+            (await caches.match("./"))
+          );
+        }
+        return Response.error();
+      })
   );
 });

@@ -35,6 +35,8 @@ export default function LoginPage() {
           <Input
             type="email"
             label="E-Mail"
+            labelPlacement="outside"
+            placeholder="name@beispiel.de"
             required
             value={email}
             onChange={(e) => setEmail(e.target.value)}
@@ -42,6 +44,8 @@ export default function LoginPage() {
           <Input
             type="password"
             label="Passwort"
+            labelPlacement="outside"
+            placeholder="••••••••"
             required
             value={password}
             onChange={(e) => setPassword(e.target.value)}

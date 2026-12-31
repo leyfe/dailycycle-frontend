@@ -7,6 +7,7 @@ import { toISO } from "../index";
 import { getDisciplineMeta } from "@/utils/trainingConfig";
 import HabitIntensityModal from "../habits/HabitIntensityModal";
 import LongTimerModal from "./LongTimerModal";
+import { showPRToast } from "@/utils/prToast";
 
 const LONG_TIMER_SEC = 90 * 60; // 1,5 Stunden
 
@@ -131,12 +132,7 @@ export default function ActiveSessionBar() {
       }
       toast.success(`Session beendet: ${sessionTitle}`);
       const prs = detectSessionPRs ? detectSessionPRs(saved, sessions) : [];
-      if (prs.length > 0) {
-        if (navigator.vibrate) navigator.vibrate([30, 30, 60]);
-        toast.success(`🏆 Neuer PR: ${prs.slice(0, 2).join(" · ")}`, {
-          duration: 4500,
-        });
-      }
+      if (prs.length > 0) showPRToast(prs);
     } catch (err) {
       console.error("Fehler beim Beenden der Session:", err);
       setClosing(false);

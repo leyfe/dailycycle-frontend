@@ -230,9 +230,9 @@ export default function TestDayModal({
                     <div className="grid grid-cols-2 gap-2">
                       <Input
                         type="number"
-                        size="sm"
                         step="0.5"
                         label="Gewicht (kg)"
+                        labelPlacement="outside"
                         placeholder="z. B. 85"
                         value={String(r.weight)}
                         onValueChange={(v) => updateRow(idx, "weight", v)}
@@ -240,8 +240,8 @@ export default function TestDayModal({
                       />
                       <Input
                         type="number"
-                        size="sm"
                         label="Wdh"
+                        labelPlacement="outside"
                         placeholder="z. B. 8"
                         value={String(r.reps)}
                         onValueChange={(v) => updateRow(idx, "reps", v)}
@@ -254,13 +254,13 @@ export default function TestDayModal({
 
               <Textarea
                 label="Notiz (optional)"
+                labelPlacement="outside"
                 placeholder="z. B. Körpergewicht 78 kg"
                 value={notes}
                 onValueChange={setNotes}
                 variant="bordered"
                 minRows={2}
                 maxRows={3}
-                size="sm"
               />
             </ModalBody>
 

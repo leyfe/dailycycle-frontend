@@ -15,6 +15,7 @@ import SettingsPage from "./pages/SettingsPage";
 import ActiveSessionBar from "./components/gym/ActiveSessionBar";
 import BottomNav from "./components/layout/BottomNav";
 import Background from "./components/ui/Background";
+import PRCelebrationLayer from "./components/ui/PRCelebrationLayer";
 import HabitIntensityModal from "./components/habits/HabitIntensityModal";
 
 function OfflineSyncBadge() {
@@ -137,6 +138,7 @@ export default function App() {
       </div>
 
       <ActiveSessionBar />
+      <PRCelebrationLayer />
       <BottomNav onQuickLog={() => setShowQuickLog(true)} />
       <HabitIntensityModal
         isOpen={showQuickLog}

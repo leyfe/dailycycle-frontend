@@ -5,6 +5,11 @@ import {
   Card,
   CardBody,
   Chip,
+  Modal,
+  ModalContent,
+  ModalHeader,
+  ModalBody,
+  ModalFooter,
 } from "@nextui-org/react";
 import * as Icons from "lucide-react";
 import {
@@ -290,6 +295,8 @@ export default function StatsPage() {
   const [selectedExercise, setSelectedExercise] = useState(null);
   const [selectedSplitFocus, setSelectedSplitFocus] = useState(null);
   const [runMetric, setRunMetric] = useState("distance");
+  const [runEnvFilter, setRunEnvFilter] = useState("all");
+  const [showLastRunDetail, setShowLastRunDetail] = useState(false);
   const [overallMetric, setOverallMetric] = useState("count");
   const [weightInput, setWeightInput] = useState("");
   const [selectedTestExercise, setSelectedTestExercise] = useState(null);
@@ -366,7 +373,7 @@ export default function StatsPage() {
   }, [habits, completions, cutoffISO, disciplineFilter]);
 
   const kpis = useMemo(() => {
-    const totalSessions = Math.max(filteredSessions.length, completionStats.count);
+    const totalSessions = filteredSessions.length;
     const totalMinutes = filteredSessions.reduce(
       (sum, s) => sum + Number(s.duration || 0),
       0
@@ -379,7 +386,7 @@ export default function StatsPage() {
       .reduce((sum, s) => sum + Number(s.distance || 0), 0);
 
     return { totalSessions, totalMinutes, runKm, swimM };
-  }, [filteredSessions, completionStats]);
+  }, [filteredSessions]);
 
   // Exercise aggregation (only exercises actually logged)
   const exerciseStats = useMemo(() => {
@@ -743,8 +750,17 @@ export default function StatsPage() {
 
   // Laufen Verlauf (mehr km, länger, schnellere Pace)
   const runningStats = useMemo(() => {
-    const runs = [...filteredSessions]
-      .filter((s) => s.discipline === "running")
+    const allRuns = [...filteredSessions].filter(
+      (s) => s.discipline === "running"
+    );
+    if (!allRuns.length) return null;
+
+    const runs = allRuns
+      .filter(
+        (s) =>
+          runEnvFilter === "all" ||
+          (s.environment || "outdoor") === runEnvFilter
+      )
       .sort((a, b) => (a.date > b.date ? 1 : a.date < b.date ? -1 : 0))
       .map((s) => {
         const km = Number(s.distance || 0);
@@ -753,12 +769,10 @@ export default function StatsPage() {
         return { date: s.date, km, min, paceMin };
       });
 
-    if (!runs.length) return null;
-
     const totalKm = runs.reduce((s, r) => s + r.km, 0);
     const totalMin = runs.reduce((s, r) => s + r.min, 0);
-    const bestKm = Math.max(...runs.map((r) => r.km));
-    const bestMin = Math.max(...runs.map((r) => r.min));
+    const bestKm = runs.length ? Math.max(...runs.map((r) => r.km)) : 0;
+    const bestMin = runs.length ? Math.max(...runs.map((r) => r.min)) : 0;
     const validPaces = runs.filter((r) => r.paceMin !== null);
     const bestPaceMin = validPaces.length
       ? Math.min(...validPaces.map((r) => r.paceMin))
@@ -824,7 +838,193 @@ export default function StatsPage() {
       unit,
       hasPace: validPaces.length >= 2,
     };
-  }, [filteredSessions, runMetric]);
+  }, [filteredSessions, runMetric, runEnvFilter]);
+
+  // Letzter Lauf vs. ähnlicher früherer Lauf (gleiche Umgebung bevorzugt, ähnliche Distanz)
+  const lastRunComparison = useMemo(() => {
+    if (disciplineFilter.length > 0 && !disciplineFilter.includes("running")) {
+      return null;
+    }
+    const validRuns = filteredSessions
+      .filter(
+        (s) =>
+          s.discipline === "running" &&
+          Number(s.distance || 0) > 0 &&
+          Number(s.duration || 0) > 0
+      )
+      .sort((a, b) => {
+        if (a.date !== b.date) return a.date > b.date ? -1 : 1;
+        return Number(b.id || 0) - Number(a.id || 0);
+      })
+      .map((s) => {
+        const km = Number(s.distance);
+        const min = Number(s.duration);
+        const paceSec = (min * 60) / km;
+        return {
+          id: s.id,
+          date: s.date,
+          km,
+          min,
+          paceSec,
+          paceStr: formatPace(km, min),
+          environment: s.environment || "outdoor",
+          focus: s.focus || "",
+        };
+      });
+
+    if (validRuns.length === 0) return null;
+    const latest = validRuns[0];
+    const earlier = validRuns.slice(1);
+    if (earlier.length === 0) {
+      return { latest, similar: null, sameEnv: true, deltaSec: null };
+    }
+
+    const sameEnvRuns = earlier.filter(
+      (r) => r.environment === latest.environment
+    );
+    const pool = sameEnvRuns.length > 0 ? sameEnvRuns : earlier;
+    const sameEnv = sameEnvRuns.length > 0;
+
+    let best = pool[0];
+    let bestScore = Infinity;
+    for (const r of pool) {
+      const distDiff = Math.abs(r.km - latest.km) / Math.max(latest.km, 1);
+      const focusBonus =
+        latest.focus && r.focus && latest.focus === r.focus ? -0.05 : 0;
+      const score = distDiff + focusBonus;
+      if (score < bestScore) {
+        bestScore = score;
+        best = r;
+      }
+    }
+
+    const deltaSec = Math.round(latest.paceSec - best.paceSec);
+    const targetSec = Math.max(120, Math.round(latest.paceSec - 2));
+    const targetMinPart = Math.floor(targetSec / 60);
+    const targetSecPart = String(targetSec % 60).padStart(2, "0");
+
+    return {
+      latest,
+      similar: best,
+      sameEnv,
+      deltaSec,
+      targetPaceStr: `${targetMinPart}:${targetSecPart} min/km`,
+    };
+  }, [filteredSessions, disciplineFilter]);
+
+  // Alle Persönlichen Rekorde (PRs) pro Disziplin (bezogen auf Header-Filter)
+  const allPRsByDiscipline = useMemo(() => {
+    const groups = {
+      gym: new Map(),
+      free: new Map(),
+      running: { maxKm: null, bestPace: null, maxMin: null },
+      swimming: { maxM: null, bestPace: null },
+      stretching: { maxMin: null },
+    };
+
+    for (const s of filteredSessions) {
+      const disc = s.discipline || "gym";
+      if (disc === "gym" || disc === "free") {
+        const map = disc === "gym" ? groups.gym : groups.free;
+        for (const ex of s.exercises || []) {
+          if (!ex?.name) continue;
+          const key = ex.name.trim().toLowerCase();
+          const list =
+            Array.isArray(ex.setList) && ex.setList.length > 0 ? ex.setList : null;
+          const bestSet = list
+            ? list.reduce((acc, st) => {
+                const w = Number(st?.weight || 0);
+                const r = Number(st?.reps || 0);
+                const aw = Number(acc?.weight || 0);
+                const ar = Number(acc?.reps || 0);
+                return w > aw || (w === aw && r > ar) ? st : acc;
+              }, list[0])
+            : { weight: ex.weight, reps: ex.reps };
+          const w = Number(bestSet?.weight || 0);
+          const r = Number(bestSet?.reps || 0);
+          if (disc === "gym" && w <= 0 && r <= 0) continue;
+          if (disc === "free" && r <= 0) continue;
+
+          const cur = map.get(key);
+          const isBetter =
+            !cur ||
+            (disc === "gym"
+              ? w > cur.weight || (w === cur.weight && r > cur.reps)
+              : r > cur.reps);
+          if (isBetter) {
+            map.set(key, {
+              name: ex.name.trim(),
+              weight: w,
+              reps: r,
+              date: s.date,
+              valueStr:
+                disc === "gym"
+                  ? w > 0
+                    ? `${w} kg${r > 0 ? ` × ${r}` : ""}`
+                    : `${r} Wdh`
+                  : `${r} Wdh`,
+            });
+          }
+        }
+      } else if (disc === "running") {
+        const km = Number(s.distance || 0);
+        const min = Number(s.duration || 0);
+        if (km > 0 && (!groups.running.maxKm || km > groups.running.maxKm.val)) {
+          groups.running.maxKm = { name: "Längste Distanz", val: km, valueStr: `${km} km`, date: s.date };
+        }
+        if (min > 0 && (!groups.running.maxMin || min > groups.running.maxMin.val)) {
+          groups.running.maxMin = { name: "Längster Lauf", val: min, valueStr: `${min} min`, date: s.date };
+        }
+        if (km >= 1 && min > 0) {
+          const paceMin = min / km;
+          if (!groups.running.bestPace || paceMin < groups.running.bestPace.val) {
+            groups.running.bestPace = {
+              name: "Schnellste Pace",
+              val: paceMin,
+              valueStr: formatPace(km, min),
+              date: s.date,
+            };
+          }
+        }
+      } else if (disc === "swimming") {
+        const m = Number(s.distance || 0);
+        const min = Number(s.duration || 0);
+        if (m > 0 && (!groups.swimming.maxM || m > groups.swimming.maxM.val)) {
+          groups.swimming.maxM = { name: "Längste Distanz", val: m, valueStr: `${m} m`, date: s.date };
+        }
+        if (m >= 100 && min > 0) {
+          const pace = min / (m / 100);
+          if (!groups.swimming.bestPace || pace < groups.swimming.bestPace.val) {
+            groups.swimming.bestPace = {
+              name: "Schnellste Pace",
+              val: pace,
+              valueStr: formatSwimPace(m, min),
+              date: s.date,
+            };
+          }
+        }
+      } else if (disc === "stretching") {
+        const min = Number(s.duration || 0);
+        if (min > 0 && (!groups.stretching.maxMin || min > groups.stretching.maxMin.val)) {
+          groups.stretching.maxMin = { name: "Längste Einheit", val: min, valueStr: `${min} min`, date: s.date };
+        }
+      }
+    }
+
+    const result = [];
+    const gymItems = Array.from(groups.gym.values()).sort((a, b) => b.weight - a.weight || a.name.localeCompare(b.name));
+    if (gymItems.length > 0) result.push({ key: "gym", items: gymItems });
+    const freeItems = Array.from(groups.free.values()).sort((a, b) => b.reps - a.reps || a.name.localeCompare(b.name));
+    if (freeItems.length > 0) result.push({ key: "free", items: freeItems });
+    const runItems = [groups.running.maxKm, groups.running.bestPace, groups.running.maxMin].filter(Boolean);
+    if (runItems.length > 0) result.push({ key: "running", items: runItems });
+    const swimItems = [groups.swimming.maxM, groups.swimming.bestPace].filter(Boolean);
+    if (swimItems.length > 0) result.push({ key: "swimming", items: swimItems });
+    const stretchItems = [groups.stretching.maxMin].filter(Boolean);
+    if (stretchItems.length > 0) result.push({ key: "stretching", items: stretchItems });
+
+    return result;
+  }, [filteredSessions]);
 
   const insights = useMemo(() => {
     const avgSessionsPerWeek = (kpis.totalSessions / weeksInRange).toFixed(1);
@@ -863,8 +1063,7 @@ export default function StatsPage() {
 
   const heatmapDays = useMemo(() => {
     const sessionByDate = {};
-    for (const s of sessions || []) {
-      if (disciplineFilter.length > 0 && !disciplineFilter.includes(s.discipline)) continue;
+    for (const s of filteredSessions) {
       sessionByDate[s.date] = (sessionByDate[s.date] || 0) + 1;
     }
 
@@ -872,14 +1071,14 @@ export default function StatsPage() {
     for (let i = 83; i >= 0; i--) {
       const d = addDays(today, -i);
       const iso = toISO(d);
-      const count = Math.max(
-        sessionByDate[iso] || 0,
-        completionStats.byDate[iso] || 0
-      );
+      const count =
+        disciplineFilter.length > 0
+          ? sessionByDate[iso] || 0
+          : Math.max(sessionByDate[iso] || 0, completionStats.byDate[iso] || 0);
       days.push({ iso, date: d, count });
     }
     return days;
-  }, [sessions, completionStats, disciplineFilter, today]);
+  }, [filteredSessions, completionStats, disciplineFilter, today]);
 
   const weeklyBars = useMemo(() => {
     const weeks = [];
@@ -893,7 +1092,7 @@ export default function StatsPage() {
       const endISO = toISO(end);
       const label = `${start.getDate()}.${start.getMonth() + 1}.`;
 
-      const inWeek = (sessions || []).filter(
+      const inWeek = filteredSessions.filter(
         (s) => s.date >= startISO && s.date <= endISO
       );
       const minutes = inWeek.reduce((sum, s) => sum + Number(s.duration || 0), 0);
@@ -905,7 +1104,7 @@ export default function StatsPage() {
     const maxMinutes = Math.max(...weeks.map((w) => w.minutes), 60);
     const hasAnyMinutes = weeks.some((w) => w.minutes > 0);
     return { weeks, maxMinutes, hasAnyMinutes };
-  }, [sessions, today]);
+  }, [filteredSessions, today]);
 
   // Only show disciplines that actually have logged sessions in this range
   const activeDisciplineStats = useMemo(() => {
@@ -1269,6 +1468,55 @@ export default function StatsPage() {
               </CardBody>
             </Card>
           )}
+
+          {/* Letzter Lauf: kompakt im KPI-Raster, öffnet bei Klick im Dialog */}
+          {lastRunComparison && (
+            <Card
+              isPressable
+              onPress={() => setShowLastRunDetail(true)}
+              className="backdrop-blur-xl bg-white/65 dark:bg-neutral-900/55 border border-white/60 dark:border-white/10 shadow-lg shadow-slate-900/5 dark:shadow-black/25 transition-all"
+            >
+              <CardBody className="p-3.5">
+                <div className="flex flex-row items-center gap-3 min-w-0">
+                  <div className="p-2 rounded-xl bg-emerald-500/15 text-emerald-500 shrink-0">
+                    <Icons.Footprints size={18} />
+                  </div>
+                  <div className="min-w-0 text-left">
+                    <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 dark:text-neutral-500 truncate">
+                      Letzter Lauf
+                    </div>
+                    <div className="text-lg font-bold text-slate-900 dark:text-white leading-tight mt-0.5 tabular-nums truncate">
+                      {lastRunComparison.latest.paceStr ||
+                        `${lastRunComparison.latest.km} km`}
+                    </div>
+                    <div
+                      className={`text-[11px] truncate ${
+                        lastRunComparison.deltaSec !== null &&
+                        lastRunComparison.deltaSec < 0
+                          ? "text-emerald-600 dark:text-emerald-400 font-semibold"
+                          : lastRunComparison.deltaSec !== null &&
+                            lastRunComparison.deltaSec > 0
+                          ? "text-rose-500 font-semibold"
+                          : "text-slate-500 dark:text-neutral-400"
+                      }`}
+                    >
+                      {lastRunComparison.deltaSec !== null
+                        ? lastRunComparison.deltaSec < 0
+                          ? `↑ ${Math.abs(lastRunComparison.deltaSec)}s/km schneller`
+                          : lastRunComparison.deltaSec > 0
+                          ? `↓ +${lastRunComparison.deltaSec}s/km`
+                          : "→ Gleiche Pace"
+                        : `${lastRunComparison.latest.km} km · ${
+                            lastRunComparison.latest.environment === "treadmill"
+                              ? "Laufband"
+                              : "Outdoor"
+                          }`}
+                    </div>
+                  </div>
+                </div>
+              </CardBody>
+            </Card>
+          )}
         </section>
 
         {/* Thema 1: Verlauf & Leistung (horizontal scrollbar) */}
@@ -1478,7 +1726,28 @@ export default function StatsPage() {
                     Laufen · Entwicklung
                   </h2>
                 </div>
-                <div className="flex gap-1 p-0.5 rounded-lg bg-slate-100 dark:bg-neutral-800 text-[11px] font-semibold">
+                <div className="flex items-center gap-1.5">
+                  <div className="flex gap-0.5 p-0.5 rounded-lg bg-slate-100 dark:bg-neutral-800 text-[10px] font-semibold">
+                    {[
+                      { key: "all", label: "Alle" },
+                      { key: "outdoor", label: "Out" },
+                      { key: "treadmill", label: "Band" },
+                    ].map((env) => (
+                      <button
+                        key={env.key}
+                        type="button"
+                        onClick={() => setRunEnvFilter(env.key)}
+                        className={`px-1.5 py-0.5 rounded-md transition-all ${
+                          runEnvFilter === env.key
+                            ? "bg-white dark:bg-neutral-900 text-slate-900 dark:text-white shadow-sm"
+                            : "text-slate-500 dark:text-neutral-400"
+                        }`}
+                      >
+                        {env.label}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="flex gap-1 p-0.5 rounded-lg bg-slate-100 dark:bg-neutral-800 text-[11px] font-semibold">
                   <button
                     type="button"
                     onClick={() => setRunMetric("distance")}
@@ -1514,6 +1783,7 @@ export default function StatsPage() {
                       Pace
                     </button>
                   )}
+                  </div>
                 </div>
               </div>
 
@@ -2175,6 +2445,71 @@ export default function StatsPage() {
           </CarouselSection>
         )}
 
+        {/* Alle Persönlichen Rekorde (PRs) als wischbare Disziplin-Kacheln */}
+        {allPRsByDiscipline.length > 0 && (
+          <CarouselSection title="Persönliche Rekorde (PRs)">
+            {allPRsByDiscipline.map((grp) => {
+              const dm = getDisciplineMeta(grp.key);
+              const DIcon = Icons[dm.icon] || Icons.Dumbbell;
+              return (
+                <Card
+                  key={grp.key}
+                  className="snap-center shrink-0 w-full backdrop-blur-xl bg-white/65 dark:bg-neutral-900/55 border border-white/60 dark:border-white/10 shadow-lg shadow-slate-900/5 dark:shadow-black/25 overflow-hidden"
+                >
+                  <CardBody className="p-4 space-y-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <div className={`p-2 rounded-xl border shrink-0 ${dm.badgeClass}`}>
+                          <DIcon size={16} />
+                        </div>
+                        <div className="min-w-0">
+                          <h2 className="text-sm font-bold text-slate-900 dark:text-white truncate">
+                            {dm.label}
+                          </h2>
+                          <div className="text-[11px] text-slate-500 dark:text-neutral-400">
+                            {grp.items.length}{" "}
+                            {grp.items.length === 1 ? "Bestwert" : "Bestwerte"}
+                          </div>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-500/15 border border-amber-500/25 text-amber-600 dark:text-amber-300 text-[11px] font-bold shrink-0">
+                        <Trophy size={12} />
+                        <span>PRs</span>
+                      </div>
+                    </div>
+
+                    <div className="space-y-1.5">
+                      {grp.items.map((item) => (
+                        <div
+                          key={`${grp.key}-${item.name}`}
+                          className="flex items-center justify-between gap-3 px-3 py-2 rounded-xl bg-slate-100/70 dark:bg-neutral-800/55 border border-slate-200/50 dark:border-neutral-700/40"
+                        >
+                          <div className="min-w-0 flex items-center gap-2">
+                            <span className="w-5 h-5 rounded-lg bg-amber-500/15 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
+                              <Trophy size={11} />
+                            </span>
+                            <div className="min-w-0">
+                              <div className="text-xs font-semibold text-slate-800 dark:text-neutral-100 truncate">
+                                {item.name}
+                              </div>
+                              <div className="text-[10px] text-slate-400 dark:text-neutral-500 tabular-nums">
+                                {item.date}
+                              </div>
+                            </div>
+                          </div>
+                          <span className="shrink-0 px-2 py-0.5 rounded-lg bg-white/85 dark:bg-neutral-900/75 border border-slate-200/60 dark:border-neutral-700/60 text-xs font-extrabold text-slate-900 dark:text-white tabular-nums">
+                            {item.valueStr}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  </CardBody>
+                </Card>
+              );
+            })}
+          </CarouselSection>
+        )}
+
       </main>
 
       {/* BottomNav is rendered persistently in App.jsx */}
@@ -2189,6 +2524,121 @@ export default function StatsPage() {
         isOpen={showTestModal}
         onClose={() => setShowTestModal(false)}
       />
+
+      <Modal
+        isOpen={showLastRunDetail && !!lastRunComparison}
+        onOpenChange={(open) => setShowLastRunDetail(open)}
+        placement="bottom-center"
+        backdrop="blur"
+        scrollBehavior="inside"
+        className="max-w-full sm:max-w-lg m-0 sm:m-auto"
+      >
+        <ModalContent className="bg-white dark:bg-neutral-900 border border-slate-200 dark:border-neutral-800 rounded-t-3xl sm:rounded-2xl max-h-[90dvh]">
+          {(closeModal) =>
+            lastRunComparison && (
+              <>
+                <ModalHeader className="flex items-center justify-between gap-3 px-4 pt-4 pb-2">
+                  <div className="flex items-center gap-3">
+                    <div className="p-2 rounded-xl bg-emerald-500/15 text-emerald-500 border border-emerald-500/30">
+                      <Icons.Footprints size={18} />
+                    </div>
+                    <div>
+                      <div className="text-base font-bold text-slate-900 dark:text-white">
+                        Letzter Lauf
+                      </div>
+                      <div className="text-xs font-normal text-slate-500 dark:text-neutral-400">
+                        {lastRunComparison.latest.date} ·{" "}
+                        {lastRunComparison.latest.environment === "treadmill"
+                          ? "Laufband"
+                          : "Outdoor"}
+                      </div>
+                    </div>
+                  </div>
+                </ModalHeader>
+
+                <ModalBody className="space-y-3 px-4 pt-1">
+                  <div className="p-3.5 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-between gap-3">
+                    <div>
+                      <div className="text-[11px] font-semibold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
+                        Pace
+                      </div>
+                      <div className="text-2xl font-extrabold text-slate-900 dark:text-white tabular-nums">
+                        {lastRunComparison.latest.paceStr || "—"}
+                      </div>
+                    </div>
+                    <div className="text-right">
+                      <div className="text-sm font-bold text-slate-800 dark:text-neutral-100 tabular-nums">
+                        {lastRunComparison.latest.km} km · {lastRunComparison.latest.min} min
+                      </div>
+                      {lastRunComparison.deltaSec !== null && (
+                        <div
+                          className={`text-xs font-semibold ${
+                            lastRunComparison.deltaSec < 0
+                              ? "text-emerald-600 dark:text-emerald-400"
+                              : lastRunComparison.deltaSec > 0
+                              ? "text-rose-500"
+                              : "text-slate-500 dark:text-neutral-400"
+                          }`}
+                        >
+                          {lastRunComparison.deltaSec < 0
+                            ? `↑ ${Math.abs(lastRunComparison.deltaSec)}s/km schneller`
+                            : lastRunComparison.deltaSec > 0
+                            ? `↓ +${lastRunComparison.deltaSec}s/km`
+                            : "→ Gleiche Pace"}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+
+                  {lastRunComparison.similar ? (
+                    <div className="p-3.5 rounded-2xl bg-slate-100/80 dark:bg-neutral-800/60 border border-slate-200/70 dark:border-neutral-800 space-y-2 text-xs">
+                      <div className="flex items-center justify-between text-slate-500 dark:text-neutral-400">
+                        <span>
+                          Ähnlicher Lauf ({lastRunComparison.similar.date}
+                          {!lastRunComparison.sameEnv
+                            ? ` · ${
+                                lastRunComparison.similar.environment === "treadmill"
+                                  ? "Laufband"
+                                  : "Outdoor"
+                              }`
+                            : ""}
+                          )
+                        </span>
+                        <span className="font-semibold text-slate-800 dark:text-neutral-100 tabular-nums">
+                          {lastRunComparison.similar.km} km ·{" "}
+                          {lastRunComparison.similar.paceStr}
+                        </span>
+                      </div>
+                      <div className="pt-1.5 border-t border-slate-200/70 dark:border-neutral-700/70 flex items-center justify-between">
+                        <span className="text-slate-500 dark:text-neutral-400">
+                          Nächstes Ziel
+                        </span>
+                        <span className="font-bold text-emerald-600 dark:text-emerald-400 tabular-nums">
+                          unter {lastRunComparison.targetPaceStr}
+                        </span>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="text-xs text-slate-400 dark:text-neutral-500 px-1">
+                      Ab dem 2. Lauf erscheint hier der Vergleich zu einem ähnlichen Lauf.
+                    </div>
+                  )}
+                </ModalBody>
+
+                <ModalFooter className="px-4 pb-5">
+                  <Button
+                    className="w-full font-semibold"
+                    variant="flat"
+                    onPress={closeModal}
+                  >
+                    Schließen
+                  </Button>
+                </ModalFooter>
+              </>
+            )
+          }
+        </ModalContent>
+      </Modal>
     </div>
   );
 }

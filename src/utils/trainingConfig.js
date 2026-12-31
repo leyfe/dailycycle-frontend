@@ -1,5 +1,24 @@
 // src/utils/trainingConfig.js
 
+export const FREE_EXERCISES = [
+  "Liegestütze",
+  "Klimmzüge",
+  "Dips",
+  "Kniebeugen",
+  "Ausfallschritte",
+  "Bulgarian Split Squats",
+  "Burpees",
+  "Sit-Ups",
+  "Leg Raises",
+  "Russian Twists",
+  "Mountain Climbers",
+  "Plank",
+  "Box Jumps",
+  "Kettlebell Swings",
+  "Wall Balls",
+  "Wadenheben",
+];
+
 export const TRAINING_DISCIPLINES = {
   gym: {
     key: "gym",

@@ -1,15 +1,29 @@
 import { addDays, toISO } from "../components";
 
+function parseLocalDate(iso) {
+  if (!iso || typeof iso !== "string") return null;
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso.trim());
+  if (!m) return null;
+  return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+}
+
+function formatShortDE(iso) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso || ""));
+  return m ? `${m[3]}.${m[2]}.` : iso;
+}
+
 export function computeChallengeProgress(challenges = [], sessions = []) {
   const now = new Date();
-  const todayISO = toISO(now);
+  const todayMid = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const todayISO = toISO(todayMid);
+
   const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
   const monthEnd = new Date(now.getFullYear(), now.getMonth() + 1, 0);
   const monthStartISO = toISO(monthStart);
   const monthEndISO = toISO(monthEnd);
 
   const dayOfWeek = (now.getDay() + 6) % 7;
-  const weekStart = addDays(now, -dayOfWeek);
+  const weekStart = addDays(todayMid, -dayOfWeek);
   const weekEnd = addDays(weekStart, 6);
   const weekStartISO = toISO(weekStart);
   const weekEndISO = toISO(weekEnd);
@@ -24,10 +38,30 @@ export function computeChallengeProgress(challenges = [], sessions = []) {
       : "Wdh";
 
   return (challenges || []).map((ch) => {
-    const startISO = ch.period === "week" ? weekStartISO : monthStartISO;
-    const endISO = ch.period === "week" ? weekEndISO : monthEndISO;
-    const totalDays = ch.period === "week" ? 7 : monthEnd.getDate();
-    const elapsedDays = ch.period === "week" ? dayOfWeek + 1 : now.getDate();
+    const defaultStart = ch.period === "week" ? weekStartISO : monthStartISO;
+    const defaultEnd = ch.period === "week" ? weekEndISO : monthEndISO;
+
+    const startISO = ch.startDate || defaultStart;
+    const endISO = ch.endDate && ch.endDate >= startISO ? ch.endDate : defaultEnd;
+
+    const startD = parseLocalDate(startISO) || monthStart;
+    const endD = parseLocalDate(endISO) || monthEnd;
+    const totalDays = Math.max(
+      1,
+      Math.round((endD.getTime() - startD.getTime()) / 86400000) + 1
+    );
+
+    let elapsedDays = 0;
+    if (todayISO < startISO) {
+      elapsedDays = 0;
+    } else if (todayISO > endISO) {
+      elapsedDays = totalDays;
+    } else {
+      elapsedDays = Math.max(
+        1,
+        Math.round((todayMid.getTime() - startD.getTime()) / 86400000) + 1
+      );
+    }
     const remainingDays = Math.max(0, totalDays - elapsedDays);
 
     const byDay = new Map();
@@ -63,23 +97,36 @@ export function computeChallengeProgress(challenges = [], sessions = []) {
       for (const v of byDay.values()) {
         if (v >= target) daysHit += 1;
       }
-      const pct = Math.min(
-        100,
-        Math.round((daysHit / Math.max(1, elapsedDays)) * 100)
-      );
+      const pct =
+        elapsedDays > 0
+          ? Math.min(100, Math.round((daysHit / elapsedDays) * 100))
+          : 0;
+
+      let statusText =
+        todayVal >= target
+          ? `Heute geschafft (${todayVal}/${target} ${uLabel})`
+          : `Heute: ${todayVal}/${target} ${uLabel}`;
+      if (todayISO < startISO) {
+        statusText = `Startet am ${formatShortDE(startISO)}`;
+      } else if (todayISO > endISO) {
+        statusText =
+          daysHit >= totalDays
+            ? "Geschafft!"
+            : `${daysHit}/${totalDays} Tage geschafft`;
+      }
+
       return {
         ...ch,
+        startISO,
+        endISO,
         uLabel,
         current: daysHit,
-        targetCount: elapsedDays,
+        targetCount: Math.max(1, elapsedDays),
         todayVal,
         todayDone: todayVal >= target,
         pct,
         achieved: daysHit >= totalDays,
-        statusText:
-          todayVal >= target
-            ? `Heute geschafft (${todayVal}/${target} ${uLabel})`
-            : `Heute: ${todayVal}/${target} ${uLabel}`,
+        statusText,
       };
     }
 
@@ -94,17 +141,23 @@ export function computeChallengeProgress(challenges = [], sessions = []) {
         ? Math.ceil((target - totalCurrent) / remainingDays)
         : Math.ceil(target - totalCurrent);
 
+    let statusText = achieved
+      ? "Geschafft!"
+      : todayISO < startISO
+      ? `Startet am ${formatShortDE(startISO)}`
+      : totalCurrent >= expectedByNow
+      ? "Gut im Plan"
+      : `Noch ~${Math.max(1, perDayNeeded)} ${uLabel}/Tag`;
+
     return {
       ...ch,
+      startISO,
+      endISO,
       uLabel,
       current: totalCurrent,
       pct,
       achieved,
-      statusText: achieved
-        ? "Geschafft!"
-        : totalCurrent >= expectedByNow
-        ? "Gut im Plan"
-        : `Noch ~${Math.max(1, perDayNeeded)} ${uLabel}/Tag`,
+      statusText,
     };
   });
 }

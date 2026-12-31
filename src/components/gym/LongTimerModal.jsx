@@ -87,10 +87,10 @@ export default function LongTimerModal({
             inputMode="numeric"
             min={1}
             label="Dauer (Minuten)"
+            labelPlacement="outside"
             value={minutes}
             onValueChange={setMinutes}
             variant="bordered"
-            size="sm"
           />
         </ModalBody>
 

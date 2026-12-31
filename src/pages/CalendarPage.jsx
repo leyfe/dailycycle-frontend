@@ -623,10 +623,10 @@ export default function CalendarPage() {
                 <Input
                   type="date"
                   label="Gültig ab Datum"
+                  labelPlacement="outside"
                   value={planDate}
                   onValueChange={setPlanDate}
                   variant="bordered"
-                  size="sm"
                 />
 
                 <div className="space-y-2">

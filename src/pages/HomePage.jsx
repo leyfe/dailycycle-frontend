@@ -22,10 +22,11 @@ import {
   ModalFooter,
 } from "@nextui-org/react";
 import * as Icons from "lucide-react";
-import { Flame, Trash2, Pencil, Plus, Target, MoreVertical, Check } from "lucide-react";
+import { Flame, Trash2, Pencil, Plus, Target, MoreVertical, Check, Trophy } from "lucide-react";
 import { toISO, weekIsoList } from "@/utils/habitUtils";
 import { computeChallengeProgress } from "@/utils/challengeUtils";
 import {
+  FREE_EXERCISES,
   getDisciplineMeta,
   formatPace,
   formatSwimPace,
@@ -35,17 +36,61 @@ import {
 import { getNextSplitDay } from "@/utils/gymSplits";
 import { showConfirmToast } from "@/utils/confirmToast";
 
-const buildChallengeTitle = ({ unit, mode, period, target, exerciseName }) => {
+const MONTH_NAMES_DE = [
+  "Januar",
+  "Februar",
+  "März",
+  "April",
+  "Mai",
+  "Juni",
+  "Juli",
+  "August",
+  "September",
+  "Oktober",
+  "November",
+  "Dezember",
+];
+
+const getMonthRange = (ym) => {
+  const now = new Date();
+  let y = now.getFullYear();
+  let m = now.getMonth() + 1;
+  if (typeof ym === "string" && /^\d{4}-\d{2}$/.test(ym)) {
+    y = Number(ym.slice(0, 4));
+    m = Number(ym.slice(5, 7));
+  }
+  const start = new Date(y, m - 1, 1);
+  const end = new Date(y, m, 0);
+  return { startDate: toISO(start), endDate: toISO(end) };
+};
+
+const getDefaultChallengeRange = (mode, period) => {
+  if (mode !== "daily" && period === "week") {
+    const now = new Date();
+    const dayOfWeek = (now.getDay() + 6) % 7;
+    const start = addDays(now, -dayOfWeek);
+    const end = addDays(start, 6);
+    return { startDate: toISO(start), endDate: toISO(end) };
+  }
+  return getMonthRange();
+};
+
+const buildChallengeTitle = ({ unit, mode, period, target, exerciseName, startDate }) => {
   const t = target || (unit === "km" ? "50" : mode === "daily" ? "10" : "1000");
+  let periodLabel = period === "week" ? "Woche" : "Monat";
+  if (mode !== "daily" && period !== "week" && startDate && /^\d{4}-\d{2}/.test(startDate)) {
+    const mIdx = Number(startDate.slice(5, 7)) - 1;
+    if (MONTH_NAMES_DE[mIdx]) periodLabel = MONTH_NAMES_DE[mIdx];
+  }
   if (unit === "km") {
     return mode === "daily"
       ? `Jeden Tag ${t} km Laufen`
-      : `${t} km Laufen (${period === "week" ? "Woche" : "Monat"})`;
+      : `${t} km Laufen (${periodLabel})`;
   }
   const ex = exerciseName || "Liegestütze";
   return mode === "daily"
     ? `Jeden Tag ${t} ${ex}`
-    : `${t} ${ex} (${period === "week" ? "Woche" : "Monat"})`;
+    : `${t} ${ex} (${periodLabel})`;
 };
 
 const getDayLimit = (habit) => {
@@ -85,6 +130,7 @@ export default function HomePage() {
     saveChallenge,
     deleteChallenge,
     exercisePrefs,
+    detectSessionPRs,
   } = useContext(AppContext);
 
   const challengeProgressList = useMemo(
@@ -98,14 +144,20 @@ export default function HomePage() {
   const [quickLogPreset, setQuickLogPreset] = useState(null);
   const [editSession, setEditSession] = useState(null);
   const [showChallengeModal, setShowChallengeModal] = useState(false);
-  const [challengeDraft, setChallengeDraft] = useState({
-    title: "1000 Liegestütze (Monat)",
-    mode: "total",
-    target: "1000",
-    unit: "reps",
-    period: "month",
-    exerciseName: "Liegestütze",
-    discipline: "free",
+  const [showChallengeDetails, setShowChallengeDetails] = useState(false);
+  const [challengeDraft, setChallengeDraft] = useState(() => {
+    const range = getDefaultChallengeRange("total", "month");
+    const base = {
+      title: "",
+      mode: "total",
+      target: "1000",
+      unit: "reps",
+      period: "month",
+      exerciseName: "Liegestütze",
+      discipline: "free",
+      ...range,
+    };
+    return { ...base, title: buildChallengeTitle(base) };
   });
 
   const weekSummary = useMemo(() => {
@@ -343,11 +395,24 @@ export default function HomePage() {
                     : s.discipline === "swimming"
                     ? formatSwimPace(s.distance, s.duration)
                     : null;
+                const earlierForSession = (sessions || []).filter(
+                  (x) =>
+                    String(x.id) !== String(s.id) &&
+                    (x.date < s.date ||
+                      (x.date === s.date && Number(x.id || 0) < Number(s.id || 0)))
+                );
+                const sessionPRs = detectSessionPRs
+                  ? detectSessionPRs(s, earlierForSession)
+                  : [];
 
                 return (
                   <div
                     key={s.id}
-                    className="rounded-2xl p-3.5 backdrop-blur-xl bg-white/65 dark:bg-neutral-900/55 border border-white/60 dark:border-white/10 shadow-lg shadow-slate-900/5 dark:shadow-black/25 flex items-center justify-between gap-3"
+                    className={`rounded-2xl p-3.5 backdrop-blur-xl border shadow-lg transition-all flex items-center justify-between gap-3 ${
+                      sessionPRs.length > 0
+                        ? "bg-amber-50/70 dark:bg-amber-950/20 border-amber-400/50 shadow-amber-500/10"
+                        : "bg-white/65 dark:bg-neutral-900/55 border-white/60 dark:border-white/10 shadow-slate-900/5 dark:shadow-black/25"
+                    }`}
                   >
                     <div className="flex items-start gap-3 min-w-0">
                       <div className={`p-2 rounded-xl border shrink-0 ${meta.badgeClass}`}>
@@ -361,6 +426,16 @@ export default function HomePage() {
                           {s.focus && (
                             <span className="text-[11px] text-slate-500 dark:text-neutral-400">
                               · {s.focus}
+                            </span>
+                          )}
+                          {s.discipline === "running" && s.environment && (
+                            <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-md bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
+                              {s.environment === "treadmill" ? "Laufband" : "Outdoor"}
+                            </span>
+                          )}
+                          {sessionPRs.length > 0 && (
+                            <span className="inline-flex items-center gap-1 text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-amber-500/20 text-amber-600 dark:text-amber-300">
+                              <Trophy size={10} /> PR
                             </span>
                           )}
                         </div>
@@ -505,16 +580,19 @@ export default function HomePage() {
             <button
               type="button"
               onClick={() => {
-                setChallengeDraft({
+                const range = getDefaultChallengeRange("total", "month");
+                const base = {
                   id: null,
-                  title: "1000 Liegestütze (Monat)",
                   mode: "total",
                   target: "1000",
                   unit: "reps",
                   period: "month",
                   exerciseName: "Liegestütze",
                   discipline: "free",
-                });
+                  ...range,
+                };
+                setChallengeDraft({ ...base, title: buildChallengeTitle(base) });
+                setShowChallengeDetails(false);
                 setShowChallengeModal(true);
               }}
               className="text-xs text-slate-500 dark:text-neutral-400 hover:text-amber-500"
@@ -581,16 +659,22 @@ export default function HomePage() {
                           aria-label="Challenge Aktionen"
                           onAction={(key) => {
                             if (key === "edit") {
+                              const m = ch.mode || "total";
+                              const p = ch.period || "month";
+                              const fallbackRange = getDefaultChallengeRange(m, p);
                               setChallengeDraft({
                                 id: ch.id,
                                 title: ch.title,
-                                mode: ch.mode || "total",
+                                mode: m,
                                 target: String(ch.target || 100),
                                 unit: ch.unit || "reps",
-                                period: ch.period || "month",
+                                period: p,
                                 exerciseName: ch.exerciseName || "",
                                 discipline: ch.discipline || "",
+                                startDate: ch.startDate || fallbackRange.startDate,
+                                endDate: ch.endDate || fallbackRange.endDate,
                               });
+                              setShowChallengeDetails(Boolean(ch.startDate || ch.endDate));
                               setShowChallengeModal(true);
                             }
                             if (key === "delete") {
@@ -713,36 +797,42 @@ export default function HomePage() {
         }}
       />
 
-      {/* Challenge anlegen / bearbeiten Modal (ruhig & aufgeräumt wie HabitModal) */}
+      {/* Challenge anlegen / bearbeiten Modal (im gleichen Design wie HabitModal) */}
       <Modal
         isOpen={showChallengeModal}
         onClose={() => setShowChallengeModal(false)}
         placement="bottom-center"
         backdrop="blur"
-        classNames={{
-          base: "bg-white dark:bg-neutral-900 border border-slate-200 dark:border-neutral-800 rounded-t-3xl sm:rounded-2xl max-h-[90dvh]",
-        }}
+        scrollBehavior="inside"
+        className="max-w-full sm:max-w-lg m-0 sm:m-auto"
       >
-        <ModalContent>
-          <ModalHeader className="flex items-center gap-2.5 px-4 pt-4 pb-2">
+        <ModalContent className="bg-white dark:bg-neutral-900 border border-slate-200 dark:border-neutral-800 rounded-t-3xl sm:rounded-2xl max-h-[90dvh]">
+          <ModalHeader className="flex items-center gap-3 px-4 pt-4 pb-3 border-b border-slate-100 dark:border-neutral-800/80">
             <div className="p-2 rounded-xl bg-amber-500/15 text-amber-500 border border-amber-500/30">
               <Target size={18} />
             </div>
-            <span className="text-base font-bold text-slate-900 dark:text-white">
-              {challengeDraft.id ? "Challenge bearbeiten" : "Neue Challenge"}
-            </span>
+            <div>
+              <div className="text-base font-bold text-slate-900 dark:text-white">
+                {challengeDraft.id ? "Challenge bearbeiten" : "Neue Challenge"}
+              </div>
+              <div className="text-xs font-normal text-slate-500 dark:text-neutral-400">
+                Ziel, Disziplin und Zeitraum festlegen
+              </div>
+            </div>
           </ModalHeader>
-          <ModalBody className="space-y-3.5 px-4 pt-1 pb-2">
-            {/* 1. Kategorie */}
-            <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-slate-100 dark:bg-neutral-800">
+
+          <ModalBody className="space-y-4 px-4 pt-3 pb-3">
+            {/* 1. Kategorie-Chips (1-zeilig wie im Routine-Modal) */}
+            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
               {[
-                { key: "free", label: "Übung (Wdh)", unit: "reps", disc: "free" },
-                { key: "running", label: "Laufen (km)", unit: "km", disc: "running" },
+                { key: "free", label: "Übung (Wdh)", unit: "reps", disc: "free", icon: "Flame" },
+                { key: "running", label: "Laufen (km)", unit: "km", disc: "running", icon: "Footprints" },
               ].map((cat) => {
                 const active =
                   cat.key === "free"
                     ? challengeDraft.unit !== "km"
                     : challengeDraft.unit === "km";
+                const CIcon = Icons[cat.icon] || Target;
                 return (
                   <button
                     key={cat.key}
@@ -775,35 +865,57 @@ export default function HomePage() {
                         return { ...next, title: buildChallengeTitle(next) };
                       })
                     }
-                    className={`h-8 rounded-lg text-xs font-semibold transition-all ${
+                    className={`shrink-0 flex items-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-semibold transition-all active:scale-95 ${
                       active
-                        ? "bg-white dark:bg-neutral-900 text-slate-900 dark:text-white shadow-sm"
-                        : "text-slate-500 dark:text-neutral-400"
+                        ? "bg-amber-500/15 border-amber-500/40 text-amber-600 dark:text-amber-300 shadow-sm"
+                        : "bg-slate-50/80 dark:bg-neutral-800/70 border-slate-200/80 dark:border-neutral-700/70 text-slate-600 dark:text-neutral-300"
                     }`}
                   >
-                    {cat.label}
+                    <CIcon size={14} />
+                    <span>{cat.label}</span>
                   </button>
                 );
               })}
             </div>
 
-            {/* 2. Übung (1-zeilig scrollbar wie im Trainings-Modal) */}
+            {/* 2. Live-Vorschau */}
+            <div className="flex items-center justify-between gap-3 py-3 px-3.5 rounded-2xl border border-amber-500/20 bg-gradient-to-br from-amber-500/10 via-amber-500/5 to-transparent">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="p-2 rounded-xl border bg-amber-500/15 text-amber-600 dark:text-amber-300 border-amber-500/30 shrink-0">
+                  <Target size={18} />
+                </div>
+                <div className="min-w-0">
+                  <div className="text-sm font-semibold text-slate-800 dark:text-neutral-100 truncate">
+                    {challengeDraft.title || "Neue Challenge"}
+                  </div>
+                  <div className="text-[11px] text-slate-500 dark:text-neutral-400 tabular-nums mt-0.5">
+                    {challengeDraft.mode === "daily"
+                      ? `Jeden Tag ${challengeDraft.target || 0} ${
+                          challengeDraft.unit === "km" ? "km" : "Wdh"
+                        }`
+                      : `0 / ${challengeDraft.target || 0} ${
+                          challengeDraft.unit === "km" ? "km" : "Wdh"
+                        }`}
+                    {challengeDraft.startDate && challengeDraft.endDate
+                      ? ` · ${challengeDraft.startDate.slice(8, 10)}.${challengeDraft.startDate.slice(5, 7)}. – ${challengeDraft.endDate.slice(8, 10)}.${challengeDraft.endDate.slice(5, 7)}.`
+                      : ""}
+                  </div>
+                </div>
+              </div>
+              <span className="shrink-0 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/15 text-amber-600 dark:text-amber-300 border border-amber-500/25">
+                Vorschau
+              </span>
+            </div>
+
+            {/* 3. Übungs-Schnellauswahl */}
             {challengeDraft.unit !== "km" && (() => {
-              const baseFree = [
-                "Liegestütze",
-                "Klimmzüge",
-                "Sit-Ups",
-                "Kniebeugen",
-                "Burpees",
-                "Plank",
-              ];
               const customFree = exercisePrefs?.custom?.free || [];
               const fromSessions = (sessions || [])
                 .filter((s) => s.discipline === "free")
                 .flatMap((s) => (s.exercises || []).map((e) => e.name))
                 .filter(Boolean);
               const suggestions = Array.from(
-                new Set([...baseFree, ...customFree, ...fromSessions])
+                new Set([...FREE_EXERCISES, ...customFree, ...fromSessions])
               );
               return (
                 <div
@@ -843,14 +955,70 @@ export default function HomePage() {
               );
             })()}
 
-            {/* 3. Zielwert & Zeitraum in einer Zeile */}
-            <div className="grid grid-cols-2 gap-2.5">
+            {/* 4. Zeitraum-Art & Zielwert in einer Zeile */}
+            <div className="grid grid-cols-2 gap-2.5 items-end">
+              <label className="block">
+                <span className="block text-[11px] font-semibold text-slate-500 dark:text-neutral-400 mb-1.5">
+                  Zeitraum
+                </span>
+                <div className="relative">
+                  <select
+                    aria-label="Zeitraum"
+                    value={
+                      challengeDraft.mode === "daily"
+                        ? "daily"
+                        : challengeDraft.period === "week"
+                        ? "week"
+                        : "month"
+                    }
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setChallengeDraft((d) => {
+                        const mode = val === "daily" ? "daily" : "total";
+                        const period = val === "week" ? "week" : "month";
+                        const nextTarget =
+                          mode === "daily"
+                            ? d.unit === "km"
+                              ? "5"
+                              : "10"
+                            : d.unit === "km"
+                            ? period === "week"
+                              ? "20"
+                              : "50"
+                            : period === "week"
+                            ? "250"
+                            : "1000";
+                        const nextRange = getDefaultChallengeRange(mode, period);
+                        const next = {
+                          ...d,
+                          mode,
+                          period,
+                          target: nextTarget,
+                          ...nextRange,
+                        };
+                        return { ...next, title: buildChallengeTitle(next) };
+                      });
+                    }}
+                    className="w-full h-10 pl-3 pr-8 appearance-none rounded-xl text-sm font-medium border border-slate-200/80 dark:border-neutral-700/70 bg-slate-50/80 dark:bg-neutral-800/70 text-slate-900 dark:text-white focus:outline-none focus:border-amber-400/80 dark:focus:border-amber-500/60 focus:ring-2 focus:ring-amber-500/15 transition-all"
+                  >
+                    <option value="month">Im Monat</option>
+                    <option value="week">In der Woche</option>
+                    <option value="daily">Jeden Tag</option>
+                  </select>
+                  <Icons.ChevronDown
+                    size={14}
+                    className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400"
+                  />
+                </div>
+              </label>
+
               <Input
                 size="sm"
                 type="number"
                 min={1}
                 variant="bordered"
                 label="Ziel"
+                labelPlacement="outside"
                 endContent={
                   <span className="text-xs font-medium text-slate-400">
                     {challengeDraft.unit === "km" ? "km" : "Wdh"}
@@ -865,67 +1033,185 @@ export default function HomePage() {
                 }
                 classNames={{
                   inputWrapper:
-                    "rounded-xl border border-slate-200/80 dark:border-neutral-700/70 bg-slate-50/80 dark:bg-neutral-800/70 shadow-none",
+                    "h-10 min-h-10 rounded-xl border border-slate-200/80 dark:border-neutral-700/70 bg-slate-50/80 dark:bg-neutral-800/70 shadow-none group-data-[focus=true]:border-amber-400/80 dark:group-data-[focus=true]:border-amber-500/60 group-data-[focus=true]:ring-2 group-data-[focus=true]:ring-amber-500/15 transition-all",
+                  input: "text-sm font-medium text-slate-900 dark:text-white",
+                  label: "text-[11px] font-semibold text-slate-500 dark:text-neutral-400 pb-1",
                 }}
               />
-              <select
-                aria-label="Zeitraum"
-                value={
-                  challengeDraft.mode === "daily"
-                    ? "daily"
-                    : challengeDraft.period === "week"
-                    ? "week"
-                    : "month"
-                }
-                onChange={(e) => {
-                  const val = e.target.value;
-                  setChallengeDraft((d) => {
-                    const mode = val === "daily" ? "daily" : "total";
-                    const period = val === "week" ? "week" : "month";
-                    const nextTarget =
-                      mode === "daily"
-                        ? d.unit === "km"
-                          ? "5"
-                          : "10"
-                        : d.unit === "km"
-                        ? period === "week"
-                          ? "20"
-                          : "50"
-                        : period === "week"
-                        ? "250"
-                        : "1000";
-                    const next = { ...d, mode, period, target: nextTarget };
-                    return { ...next, title: buildChallengeTitle(next) };
-                  });
-                }}
-                className="h-12 px-3 rounded-xl text-xs font-semibold border border-slate-200/80 dark:border-neutral-700/70 bg-slate-50/80 dark:bg-neutral-800/70 text-slate-700 dark:text-neutral-200 focus:outline-none"
-              >
-                <option value="month">Im Monat</option>
-                <option value="week">In der Woche</option>
-                <option value="daily">Jeden Tag</option>
-              </select>
             </div>
 
-            {/* 4. Name */}
-            <Input
-              size="sm"
-              variant="bordered"
-              label="Name"
-              placeholder="z. B. 1.000 Liegestütze im Monat"
-              value={challengeDraft.title}
-              onValueChange={(v) => setChallengeDraft((d) => ({ ...d, title: v }))}
-              classNames={{
-                inputWrapper:
-                  "rounded-xl border border-slate-200/80 dark:border-neutral-700/70 bg-slate-50/80 dark:bg-neutral-800/70 shadow-none",
-              }}
-            />
+            {/* 5. Einklappbar: Zeitraum & Name (ohne Box-in-Box, wie im Routine-Modal) */}
+            <div className="border-t border-slate-200/70 dark:border-neutral-800 pt-2">
+              <button
+                type="button"
+                onClick={() => setShowChallengeDetails((v) => !v)}
+                className="w-full flex items-center justify-between py-1.5 text-xs font-semibold text-slate-500 dark:text-neutral-400 hover:text-slate-700 dark:hover:text-neutral-200 transition-colors"
+              >
+                <span>Zeitraum & Name</span>
+                <span className="flex items-center gap-1.5 text-[11px] font-normal text-slate-400">
+                  {challengeDraft.startDate && challengeDraft.endDate
+                    ? `${challengeDraft.startDate.slice(8, 10)}.${challengeDraft.startDate.slice(5, 7)}. – ${challengeDraft.endDate.slice(8, 10)}.${challengeDraft.endDate.slice(5, 7)}.`
+                    : ""}
+                  <Icons.ChevronDown
+                    size={15}
+                    className={`transition-transform duration-200 ${
+                      showChallengeDetails ? "rotate-180" : ""
+                    }`}
+                  />
+                </span>
+              </button>
+
+              {showChallengeDetails && (
+                <div className="pt-2.5 space-y-3 animate-exercise-expand">
+                  {/* Schnellwahl-Chips */}
+                  <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+                    {(() => {
+                      const now = new Date();
+                      const todayISO = toISO(now);
+                      const isWeek =
+                        challengeDraft.mode !== "daily" &&
+                        challengeDraft.period === "week";
+                      const presets = isWeek
+                        ? [
+                            {
+                              label: "Diese Woche",
+                              range: getDefaultChallengeRange("total", "week"),
+                            },
+                            {
+                              label: "Nächste Woche",
+                              range: (() => {
+                                const day = (now.getDay() + 6) % 7;
+                                const s = addDays(now, -day + 7);
+                                return { startDate: toISO(s), endDate: toISO(addDays(s, 6)) };
+                              })(),
+                            },
+                            {
+                              label: "Ab heute (7 Tage)",
+                              range: {
+                                startDate: todayISO,
+                                endDate: toISO(addDays(now, 6)),
+                              },
+                            },
+                          ]
+                        : [
+                            {
+                              label: "Dieser Monat",
+                              range: getMonthRange(),
+                            },
+                            {
+                              label: "Nächster Monat",
+                              range: (() => {
+                                const nm = new Date(now.getFullYear(), now.getMonth() + 1, 1);
+                                return getMonthRange(
+                                  `${nm.getFullYear()}-${String(nm.getMonth() + 1).padStart(2, "0")}`
+                                );
+                              })(),
+                            },
+                            {
+                              label: "Ab heute",
+                              range: {
+                                startDate: todayISO,
+                                endDate: getMonthRange().endDate,
+                              },
+                            },
+                          ];
+
+                      return presets.map((p) => {
+                        const active =
+                          challengeDraft.startDate === p.range.startDate &&
+                          challengeDraft.endDate === p.range.endDate;
+                        return (
+                          <button
+                            key={p.label}
+                            type="button"
+                            onClick={() =>
+                              setChallengeDraft((d) => {
+                                const next = { ...d, ...p.range };
+                                return { ...next, title: buildChallengeTitle(next) };
+                              })
+                            }
+                            className={`shrink-0 px-2.5 py-1 rounded-xl text-[11px] font-semibold border transition-all ${
+                              active
+                                ? "bg-amber-500/15 border-amber-500/40 text-amber-600 dark:text-amber-300"
+                                : "bg-slate-50/80 dark:bg-neutral-800/70 border-slate-200/80 dark:border-neutral-700/70 text-slate-600 dark:text-neutral-300"
+                            }`}
+                          >
+                            {p.label}
+                          </button>
+                        );
+                      });
+                    })()}
+                  </div>
+
+                  {/* Start- & Enddatum */}
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <label className="block">
+                      <span className="block text-[11px] font-semibold text-slate-500 dark:text-neutral-400 mb-1.5">
+                        Startdatum
+                      </span>
+                      <input
+                        type="date"
+                        value={challengeDraft.startDate || ""}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setChallengeDraft((d) => {
+                            let nextEnd = d.endDate || val;
+                            if (nextEnd && val && nextEnd < val) nextEnd = val;
+                            const next = { ...d, startDate: val, endDate: nextEnd };
+                            return { ...next, title: buildChallengeTitle(next) };
+                          });
+                        }}
+                        className="w-full h-10 px-3 rounded-xl text-sm font-medium border border-slate-200/80 dark:border-neutral-700/70 bg-slate-50/80 dark:bg-neutral-800/70 text-slate-900 dark:text-white focus:outline-none focus:border-amber-400/80 dark:focus:border-amber-500/60 focus:ring-2 focus:ring-amber-500/15 transition-all"
+                      />
+                    </label>
+                    <label className="block">
+                      <span className="block text-[11px] font-semibold text-slate-500 dark:text-neutral-400 mb-1.5">
+                        Enddatum
+                      </span>
+                      <input
+                        type="date"
+                        min={challengeDraft.startDate || undefined}
+                        value={challengeDraft.endDate || ""}
+                        onChange={(e) =>
+                          setChallengeDraft((d) => ({ ...d, endDate: e.target.value }))
+                        }
+                        className="w-full h-10 px-3 rounded-xl text-sm font-medium border border-slate-200/80 dark:border-neutral-700/70 bg-slate-50/80 dark:bg-neutral-800/70 text-slate-900 dark:text-white focus:outline-none focus:border-amber-400/80 dark:focus:border-amber-500/60 focus:ring-2 focus:ring-amber-500/15 transition-all"
+                      />
+                    </label>
+                  </div>
+
+                  {/* Name */}
+                  <Input
+                    size="sm"
+                    variant="bordered"
+                    label="Name (optional)"
+                    labelPlacement="outside"
+                    placeholder="z. B. 1.000 Liegestütze im Monat"
+                    value={challengeDraft.title}
+                    onValueChange={(v) =>
+                      setChallengeDraft((d) => ({ ...d, title: v }))
+                    }
+                    classNames={{
+                      inputWrapper:
+                        "h-10 min-h-10 rounded-xl border border-slate-200/80 dark:border-neutral-700/70 bg-slate-50/80 dark:bg-neutral-800/70 shadow-none group-data-[focus=true]:border-amber-400/80 dark:group-data-[focus=true]:border-amber-500/60 group-data-[focus=true]:ring-2 group-data-[focus=true]:ring-amber-500/15 transition-all",
+                      input: "text-sm font-medium text-slate-900 dark:text-white",
+                      label: "text-[11px] font-semibold text-slate-500 dark:text-neutral-400 pb-1",
+                    }}
+                  />
+                </div>
+              )}
+            </div>
           </ModalBody>
-          <ModalFooter className="px-4 pb-5">
+
+          <ModalFooter className="px-4 pt-3 pb-5 border-t border-slate-100 dark:border-neutral-800/80">
             <Button variant="light" onPress={() => setShowChallengeModal(false)}>
               Abbrechen
             </Button>
             <Button
-              className="bg-gradient-to-r from-amber-500 to-orange-500 text-white font-semibold"
+              isDisabled={
+                !challengeDraft.title.trim() || Number(challengeDraft.target) <= 0
+              }
+              className="bg-gradient-to-r from-amber-500 to-orange-500 text-white font-semibold shadow-md shadow-amber-500/25"
               onPress={() => {
                 if (!challengeDraft.title.trim() || Number(challengeDraft.target) <= 0) {
                   return;

@@ -98,6 +98,10 @@ $type = $query['type'] ?? $_GET['type'] ?? $_REQUEST['type'] ?? null;
 // Unterstützt Gym Splits, Laufen, Schwimmen, Dehnen & Freies Training
 // =======================================================
 if ($type === 'habit_session') {
+  $colRes = $conn->query("SHOW COLUMNS FROM habit_sessions LIKE 'environment'");
+  if ($colRes && $colRes->num_rows === 0) {
+    $conn->query("ALTER TABLE habit_sessions ADD COLUMN environment VARCHAR(20) DEFAULT NULL AFTER focus");
+  }
   switch ($method) {
     case 'GET':
       $habitId = intval($query["habit_id"] ?? 0);
@@ -130,6 +134,7 @@ if ($type === 'habit_session') {
       $discipline = (string)($input["discipline"] ?? "gym");
       $habitName  = (string)($input["habit_name"] ?? "");
       $focus      = (string)($input["focus"] ?? "");
+      $environment = isset($input["environment"]) && $input["environment"] !== "" ? (string)$input["environment"] : null;
       $intensity  = isset($input["intensity"]) ? (string)$input["intensity"] : null;
       $duration   = isset($input["duration"]) ? intval($input["duration"]) : 0;
       $distance   = isset($input["distance"]) && $input["distance"] !== "" && $input["distance"] !== null
@@ -143,10 +148,10 @@ if ($type === 'habit_session') {
       if ($id > 0) {
         $stmt = $conn->prepare("
           UPDATE habit_sessions
-          SET discipline = ?, habit_name = ?, focus = ?, intensity = ?, duration = ?, distance = ?, notes = ?, exercises = ?, date = ?
+          SET discipline = ?, habit_name = ?, focus = ?, environment = ?, intensity = ?, duration = ?, distance = ?, notes = ?, exercises = ?, date = ?
           WHERE id = ? AND user_id = ?
         ");
-        $stmt->bind_param("ssssidsssii", $discipline, $habitName, $focus, $intensity, $duration, $distance, $notes, $exercises, $date, $id, $userId);
+        $stmt->bind_param("sssssidsssii", $discipline, $habitName, $focus, $environment, $intensity, $duration, $distance, $notes, $exercises, $date, $id, $userId);
         $stmt->execute();
         $stmt->close();
         echo json_encode(["ok" => true, "id" => $id]);
@@ -176,12 +181,12 @@ if ($type === 'habit_session') {
 
       $stmt = $conn->prepare("
         INSERT INTO habit_sessions
-          (user_id, habit_id, completion_id, discipline, habit_name, focus, intensity, duration, distance, notes, exercises, started_at, ended_at, date)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          (user_id, habit_id, completion_id, discipline, habit_name, focus, environment, intensity, duration, distance, notes, exercises, started_at, ended_at, date)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       ");
       $stmt->bind_param(
-        "iiissssidssiis",
-        $userId, $habitId, $completionId, $discipline, $habitName, $focus,
+        "iiisssssidssiis",
+        $userId, $habitId, $completionId, $discipline, $habitName, $focus, $environment,
         $intensity, $duration, $distance, $notes, $exercises, $startedAt, $endedAt, $date
       );
       $stmt->execute();
@@ -194,10 +199,42 @@ if ($type === 'habit_session') {
     case 'DELETE':
       $id = intval($query["id"] ?? 0);
       if ($id > 0) {
+        $sel = $conn->prepare("SELECT habit_id, date, completion_id FROM habit_sessions WHERE id = ? AND user_id = ? LIMIT 1");
+        $sel->bind_param("ii", $id, $userId);
+        $sel->execute();
+        $row = $sel->get_result()->fetch_assoc();
+        $sel->close();
+
         $stmt = $conn->prepare("DELETE FROM habit_sessions WHERE id = ? AND user_id = ?");
         $stmt->bind_param("ii", $id, $userId);
         $stmt->execute();
+        $deleted = $stmt->affected_rows > 0;
         $stmt->close();
+
+        if ($deleted && $row && !empty($row["habit_id"])) {
+          $hId = intval($row["habit_id"]);
+          $sDate = $row["date"];
+          $cId = !empty($row["completion_id"]) ? intval($row["completion_id"]) : 0;
+          if ($cId > 0) {
+            $uStmt = $conn->prepare("UPDATE habit_completions SET count = GREATEST(0, count - 1) WHERE id = ? AND user_id = ?");
+            $uStmt->bind_param("ii", $cId, $userId);
+            $uStmt->execute();
+            $uStmt->close();
+            $dStmt = $conn->prepare("DELETE FROM habit_completions WHERE id = ? AND user_id = ? AND count <= 0");
+            $dStmt->bind_param("ii", $cId, $userId);
+            $dStmt->execute();
+            $dStmt->close();
+          } elseif ($hId > 0 && !empty($sDate)) {
+            $uStmt = $conn->prepare("UPDATE habit_completions SET count = GREATEST(0, count - 1) WHERE user_id = ? AND habit_id = ? AND date = ?");
+            $uStmt->bind_param("iis", $userId, $hId, $sDate);
+            $uStmt->execute();
+            $uStmt->close();
+            $dStmt = $conn->prepare("DELETE FROM habit_completions WHERE user_id = ? AND habit_id = ? AND date = ? AND count <= 0");
+            $dStmt->bind_param("iis", $userId, $hId, $sDate);
+            $dStmt->execute();
+            $dStmt->close();
+          }
+        }
       }
       echo json_encode(["ok" => true]);
       exit;
@@ -461,13 +498,24 @@ if ($type === 'challenges') {
     period VARCHAR(20) NOT NULL DEFAULT 'month',
     exercise_name VARCHAR(120) DEFAULT NULL,
     discipline VARCHAR(40) DEFAULT NULL,
+    start_date DATE DEFAULT NULL,
+    end_date DATE DEFAULT NULL,
     created_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
     KEY idx_challenges_user (user_id)
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci");
 
+  $cCol1 = $conn->query("SHOW COLUMNS FROM user_challenges LIKE 'start_date'");
+  if ($cCol1 && $cCol1->num_rows === 0) {
+    $conn->query("ALTER TABLE user_challenges ADD COLUMN start_date DATE DEFAULT NULL AFTER discipline");
+  }
+  $cCol2 = $conn->query("SHOW COLUMNS FROM user_challenges LIKE 'end_date'");
+  if ($cCol2 && $cCol2->num_rows === 0) {
+    $conn->query("ALTER TABLE user_challenges ADD COLUMN end_date DATE DEFAULT NULL AFTER start_date");
+  }
+
   switch ($method) {
     case 'GET':
-      $stmt = $conn->prepare("SELECT id, title, mode, target_value AS target, unit, period, exercise_name AS exerciseName, discipline FROM user_challenges WHERE user_id = ? ORDER BY id DESC");
+      $stmt = $conn->prepare("SELECT id, title, mode, target_value AS target, unit, period, exercise_name AS exerciseName, discipline, start_date AS startDate, end_date AS endDate FROM user_challenges WHERE user_id = ? ORDER BY id DESC");
       $stmt->bind_param("i", $userId);
       $stmt->execute();
       $res = $stmt->get_result();
@@ -495,18 +543,20 @@ if ($type === 'challenges') {
       $period = (string)($input["period"] ?? "month");
       $exName = isset($input["exerciseName"]) && $input["exerciseName"] !== "" ? (string)$input["exerciseName"] : null;
       $disc = isset($input["discipline"]) && $input["discipline"] !== "" ? (string)$input["discipline"] : null;
+      $startDate = isset($input["startDate"]) && preg_match('/^\d{4}-\d{2}-\d{2}$/', (string)$input["startDate"]) ? (string)$input["startDate"] : null;
+      $endDate = isset($input["endDate"]) && preg_match('/^\d{4}-\d{2}-\d{2}$/', (string)$input["endDate"]) ? (string)$input["endDate"] : null;
 
       if ($id > 0) {
-        $stmt = $conn->prepare("UPDATE user_challenges SET title = ?, mode = ?, target_value = ?, unit = ?, period = ?, exercise_name = ?, discipline = ? WHERE id = ? AND user_id = ?");
-        $stmt->bind_param("ssdssssii", $title, $mode, $target, $unit, $period, $exName, $disc, $id, $userId);
+        $stmt = $conn->prepare("UPDATE user_challenges SET title = ?, mode = ?, target_value = ?, unit = ?, period = ?, exercise_name = ?, discipline = ?, start_date = ?, end_date = ? WHERE id = ? AND user_id = ?");
+        $stmt->bind_param("ssdssssssii", $title, $mode, $target, $unit, $period, $exName, $disc, $startDate, $endDate, $id, $userId);
         $stmt->execute();
         $stmt->close();
         echo json_encode(["ok" => true, "id" => $id]);
         exit;
       }
 
-      $stmt = $conn->prepare("INSERT INTO user_challenges (user_id, title, mode, target_value, unit, period, exercise_name, discipline) VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
-      $stmt->bind_param("issdssss", $userId, $title, $mode, $target, $unit, $period, $exName, $disc);
+      $stmt = $conn->prepare("INSERT INTO user_challenges (user_id, title, mode, target_value, unit, period, exercise_name, discipline, start_date, end_date) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+      $stmt->bind_param("issdssssss", $userId, $title, $mode, $target, $unit, $period, $exName, $disc, $startDate, $endDate);
       $stmt->execute();
       $newId = $conn->insert_id;
       $stmt->close();

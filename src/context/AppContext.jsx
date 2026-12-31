@@ -43,6 +43,8 @@ export function AppProvider({ children }) {
       period: payload.period === "week" ? "week" : "month",
       exerciseName: payload.exerciseName || null,
       discipline: payload.discipline || null,
+      startDate: payload.startDate || null,
+      endDate: payload.endDate || null,
     };
     setChallenges((prev) => {
       const updated = isUpdate
@@ -366,14 +368,35 @@ export function AppProvider({ children }) {
     }
 
     if (newSession.discipline === "running" && Number(newSession.distance) > 0) {
+      const prevRuns = others.filter((s) => s.discipline === "running");
       const prevBestKm = Math.max(
         0,
-        ...others
-          .filter((s) => s.discipline === "running")
-          .map((s) => Number(s.distance || 0))
+        ...prevRuns.map((s) => Number(s.distance || 0))
       );
       if (prevBestKm > 0 && Number(newSession.distance) > prevBestKm) {
         prs.push(`Laufen ${Number(newSession.distance)} km`);
+      }
+      if (Number(newSession.distance) >= 1 && Number(newSession.duration) > 0) {
+        const curPace = Number(newSession.duration) / Number(newSession.distance);
+        const prevPaces = prevRuns
+          .filter((s) => Number(s.distance) >= 1 && Number(s.duration) > 0)
+          .map((s) => Number(s.duration) / Number(s.distance));
+        if (prevPaces.length > 0 && curPace < Math.min(...prevPaces)) {
+          const sec = Math.round(curPace * 60);
+          prs.push(`Beste Pace ${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, "0")}/km`);
+        }
+      }
+    }
+
+    if (newSession.discipline === "swimming" && Number(newSession.distance) > 0) {
+      const prevBestM = Math.max(
+        0,
+        ...others
+          .filter((s) => s.discipline === "swimming")
+          .map((s) => Number(s.distance || 0))
+      );
+      if (prevBestM > 0 && Number(newSession.distance) > prevBestM) {
+        prs.push(`Schwimmen ${Number(newSession.distance)} m`);
       }
     }
 
@@ -430,7 +453,19 @@ export function AppProvider({ children }) {
     if (activeSyncTimerRef.current) clearTimeout(activeSyncTimerRef.current);
     setActiveSession(null);
     localStorage.removeItem("dailycycle.activeSession");
-    apiAuth("?type=active_session", { method: "DELETE" }).catch(() => {});
+    // Verhindere, dass eine abgebrochene Offline-Session beim Reconnect hochgeladen wird
+    const queue = lsGet(OFFLINE_QUEUE_KEY, []);
+    const hadQueuedPost =
+      Array.isArray(queue) &&
+      queue.some((q) => q.path === "?type=active_session" && q.method === "POST");
+    if (Array.isArray(queue) && queue.length > 0) {
+      const cleaned = queue.filter((q) => q.path !== "?type=active_session");
+      lsSet(OFFLINE_QUEUE_KEY, cleaned);
+      setPendingSyncCount(cleaned.length);
+    }
+    if (!hadQueuedPost || (typeof navigator !== "undefined" && navigator.onLine)) {
+      apiAuth("?type=active_session", { method: "DELETE" }).catch(() => {});
+    }
   };
 
   useEffect(() => {
@@ -529,12 +564,23 @@ export function AppProvider({ children }) {
   const [isSyncing, setIsSyncing] = useState(false);
 
   const enqueueOfflineMutation = (path, options = {}) => {
-    const queue = lsGet(OFFLINE_QUEUE_KEY, []);
+    const method = (options.method || "POST").toUpperCase();
+    let queue = lsGet(OFFLINE_QUEUE_KEY, []);
+    if (!Array.isArray(queue)) queue = [];
+
+    if (path === "?type=active_session") {
+      // Nur den neuesten Stand behalten; bei DELETE alle vorherigen POSTs verwerfen
+      queue = queue.filter(
+        (q) => !(q.path === "?type=active_session" && q.method === "POST")
+      );
+    }
+
     queue.push({
       id: `q_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
       path,
-      method: (options.method || "POST").toUpperCase(),
+      method,
       body: options.body || null,
+      ...(options._clientId ? { clientId: String(options._clientId) } : {}),
     });
     lsSet(OFFLINE_QUEUE_KEY, queue);
     setPendingSyncCount(queue.length);
@@ -542,8 +588,9 @@ export function AppProvider({ children }) {
 
   // Hilfsfunktion: alle API-Calls automatisch mit Token (und Offline-Queue für Mutationen)
   const apiAuth = async (path, options = {}) => {
-    const method = (options.method || "GET").toUpperCase();
-    const isMutation = method !== "GET" && !options._fromQueue;
+    const { _fromQueue, _clientId, ...fetchOptions } = options;
+    const method = (fetchOptions.method || "GET").toUpperCase();
+    const isMutation = method !== "GET" && !_fromQueue;
 
     if (isMutation && typeof navigator !== "undefined" && !navigator.onLine) {
       enqueueOfflineMutation(path, options);
@@ -552,12 +599,12 @@ export function AppProvider({ children }) {
 
     const headers = {
       "Content-Type": "application/json",
-      ...(options.headers || {}),
+      ...(fetchOptions.headers || {}),
     };
     if (token) headers["Authorization"] = `Bearer ${token}`;
 
     try {
-      return await api(path, { ...options, headers });
+      return await api(path, { ...fetchOptions, headers });
     } catch (err) {
       const isNetworkErr =
         (typeof navigator !== "undefined" && !navigator.onLine) ||
@@ -851,7 +898,9 @@ export function AppProvider({ children }) {
           return arr;
         });
       }
-      await loadAll();
+      if (!createdOrOk?.queued) {
+        await loadAll();
+      }
       toast.success(`"${payload.name}" ${isUpdate ? "aktualisiert" : "hinzugefügt"}`);
       return savedItem;
     } catch (err) {
@@ -1003,6 +1052,7 @@ export function AppProvider({ children }) {
     try {
       const res = await apiAuth("?type=habit_session", {
         method: "POST",
+        _clientId: localId,
         body: JSON.stringify({
           habit_id: entry.habit_id,
           habit_name: entry.habit_name || "",
@@ -1050,15 +1100,40 @@ export function AppProvider({ children }) {
   };
 
   const updateSession = async (sessionId, updatedFields) => {
+    const idStr = String(sessionId);
     setSessions((prev) => {
       const updated = prev.map((s) =>
-        String(s.id) === String(sessionId) ? { ...s, ...updatedFields } : s
+        String(s.id) === idStr ? { ...s, ...updatedFields } : s
       );
       lsSet("dailycycle.sessions", updated);
       return updated;
     });
+
+    // Falls noch in der Offline-Queue, gespeicherten POST-Body mit aktualisieren
+    const queue = lsGet(OFFLINE_QUEUE_KEY, []);
+    if (Array.isArray(queue) && queue.length > 0) {
+      let touched = false;
+      const nextQueue = queue.map((q) => {
+        if (
+          q.path === "?type=habit_session" &&
+          q.method === "POST" &&
+          q.clientId &&
+          String(q.clientId) === idStr &&
+          q.body
+        ) {
+          try {
+            const parsed = JSON.parse(q.body);
+            touched = true;
+            return { ...q, body: JSON.stringify({ ...parsed, ...updatedFields }) };
+          } catch {}
+        }
+        return q;
+      });
+      if (touched) lsSet(OFFLINE_QUEUE_KEY, nextQueue);
+    }
+
     try {
-      if (typeof sessionId === "number" || /^\d+$/.test(String(sessionId))) {
+      if (typeof sessionId === "number" || /^\d+$/.test(idStr)) {
         await apiAuth(`?type=habit_session&id=${sessionId}`, {
           method: "POST",
           body: JSON.stringify({ id: sessionId, ...updatedFields }),
@@ -1068,13 +1143,59 @@ export function AppProvider({ children }) {
   };
 
   const deleteSession = async (sessionId) => {
+    const idStr = String(sessionId);
+    const target = (sessions || []).find((s) => String(s.id) === idStr);
+
     setSessions((prev) => {
-      const updated = prev.filter((s) => String(s.id) !== String(sessionId));
+      const updated = prev.filter((s) => String(s.id) !== idStr);
       lsSet("dailycycle.sessions", updated);
       return updated;
     });
+
+    // Zugehörige Routine-Completion ebenfalls lokal herunterzählen, damit
+    // Konsistenz-Heatmap, Streak und Routine-Kachel sofort aktuell sind.
+    if (target?.habit_id && target?.date) {
+      setCompletions((prev) => {
+        const copy = structuredClone(prev || {});
+        const byHabit = copy[target.habit_id];
+        if (byHabit && byHabit[target.date] != null) {
+          const nextVal = Number(byHabit[target.date]) - 1;
+          if (nextVal > 0) {
+            byHabit[target.date] = nextVal;
+          } else {
+            delete byHabit[target.date];
+          }
+          lsSet("dailycycle.completions", copy);
+        }
+        return copy;
+      });
+    }
+
+    // Falls das Training offline erstellt wurde und noch in der Sync-Queue liegt:
+    // aus der Queue entfernen, damit es beim Reconnect nicht hochgeladen wird.
+    const queue = lsGet(OFFLINE_QUEUE_KEY, []);
+    let removedQueuedCreate = false;
+    if (Array.isArray(queue) && queue.length > 0) {
+      const cleaned = queue.filter((q) => {
+        if (
+          q.path === "?type=habit_session" &&
+          q.method === "POST" &&
+          q.clientId &&
+          String(q.clientId) === idStr
+        ) {
+          removedQueuedCreate = true;
+          return false;
+        }
+        return true;
+      });
+      if (removedQueuedCreate) {
+        lsSet(OFFLINE_QUEUE_KEY, cleaned);
+        setPendingSyncCount(cleaned.length);
+      }
+    }
+
     try {
-      if (typeof sessionId === "number" || /^\d+$/.test(String(sessionId))) {
+      if (!removedQueuedCreate && (typeof sessionId === "number" || /^\d+$/.test(idStr))) {
         await apiAuth(`?type=habit_session&id=${sessionId}`, { method: "DELETE" });
       }
     } catch {}

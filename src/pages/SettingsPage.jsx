@@ -912,13 +912,13 @@ export default function SettingsPage() {
               <ModalBody className="space-y-4 px-4 pt-1">
                 <Input
                   label="Gruppenname"
+                  labelPlacement="outside"
                   placeholder="z. B. Cardio, Mobility"
                   value={groupModalDraft.name}
                   onValueChange={(v) =>
                     setGroupModalDraft((d) => ({ ...d, name: v }))
                   }
                   variant="bordered"
-                  size="sm"
                   autoFocus
                 />
                 <div className="space-y-1.5">
