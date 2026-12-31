@@ -119,6 +119,7 @@ export function computeChallengeProgress(challenges = [], sessions = []) {
         ...ch,
         startISO,
         endISO,
+        byDay: Object.fromEntries(byDay),
         uLabel,
         current: daysHit,
         targetCount: Math.max(1, elapsedDays),
@@ -135,24 +136,34 @@ export function computeChallengeProgress(challenges = [], sessions = []) {
     totalCurrent = Number(totalCurrent.toFixed(1));
     const pct = Math.min(100, Math.round((totalCurrent / target) * 100));
     const achieved = totalCurrent >= target;
-    const expectedByNow = (target / totalDays) * elapsedDays;
+    const remaining = Number(Math.max(0, target - totalCurrent).toFixed(1));
+    const daysLeft =
+      todayISO < startISO
+        ? totalDays
+        : todayISO > endISO
+        ? 0
+        : Math.max(1, totalDays - elapsedDays + 1);
+
     const perDayNeeded =
-      remainingDays > 0
-        ? Math.ceil((target - totalCurrent) / remainingDays)
-        : Math.ceil(target - totalCurrent);
+      daysLeft > 0
+        ? ch.unit === "km"
+          ? Number((remaining / daysLeft).toFixed(1))
+          : Math.ceil(remaining / daysLeft)
+        : remaining;
 
     let statusText = achieved
       ? "Geschafft!"
       : todayISO < startISO
       ? `Startet am ${formatShortDE(startISO)}`
-      : totalCurrent >= expectedByNow
-      ? "Gut im Plan"
-      : `Noch ~${Math.max(1, perDayNeeded)} ${uLabel}/Tag`;
+      : todayISO > endISO
+      ? `Beendet (${totalCurrent}/${target} ${uLabel})`
+      : `Noch ${remaining} ${uLabel} · Ø ${perDayNeeded}/Tag`;
 
     return {
       ...ch,
       startISO,
       endISO,
+      byDay: Object.fromEntries(byDay),
       uLabel,
       current: totalCurrent,
       pct,

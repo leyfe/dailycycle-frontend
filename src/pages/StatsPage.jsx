@@ -54,6 +54,7 @@ function ProgressionChart({
   points,
   gradId,
   trendStatus = "flat",
+  invertY = false,
   formatVal = (v) => v,
   emptyText = "Ab 2 Einträgen erscheint hier der Verlaufs-Graph.",
 }) {
@@ -77,7 +78,10 @@ function ProgressionChart({
   const coords = pts.map((p, i) => {
     const x =
       pts.length === 1 ? w / 2 : padX + (i / (pts.length - 1)) * (w - padX * 2);
-    const y = h - padY - ((Number(p.value || 0) - minV) / span) * (h - padY * 2);
+    const norm = (Number(p.value || 0) - minV) / span;
+    const y = invertY
+      ? padY + norm * (h - padY * 2)
+      : h - padY - norm * (h - padY * 2);
     return { x, y, ...p };
   });
   const linePoints = coords.map((c) => `${c.x},${c.y}`).join(" ");
@@ -297,6 +301,7 @@ export default function StatsPage() {
   const [runMetric, setRunMetric] = useState("distance");
   const [runEnvFilter, setRunEnvFilter] = useState("all");
   const [showLastRunDetail, setShowLastRunDetail] = useState(false);
+  const [activeKpiModal, setActiveKpiModal] = useState(null);
   const [overallMetric, setOverallMetric] = useState("count");
   const [weightInput, setWeightInput] = useState("");
   const [selectedTestExercise, setSelectedTestExercise] = useState(null);
@@ -903,12 +908,32 @@ export default function StatsPage() {
     const targetMinPart = Math.floor(targetSec / 60);
     const targetSecPart = String(targetSec % 60).padStart(2, "0");
 
+    // Chronologischer Verlauf ähnlicher Läufe (gleiche Umgebung bevorzugt, ±35% Distanz)
+    const closePool = pool.filter(
+      (r) => Math.abs(r.km - latest.km) / Math.max(latest.km, 1) <= 0.35
+    );
+    const historySource = (closePool.length > 0 ? closePool : pool).slice(0, 7);
+    const similarHistory = [latest, ...historySource]
+      .slice()
+      .reverse()
+      .map((r) => {
+        const sec = Math.round(r.paceSec);
+        return {
+          date: r.date,
+          label: `${r.date.slice(8, 10)}.${r.date.slice(5, 7)}.`,
+          value: sec,
+          shortPace: `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, "0")}`,
+          km: r.km,
+        };
+      });
+
     return {
       latest,
       similar: best,
       sameEnv,
       deltaSec,
       targetPaceStr: `${targetMinPart}:${targetSecPart} min/km`,
+      similarHistory,
     };
   }, [filteredSessions, disciplineFilter]);
 
@@ -1061,10 +1086,24 @@ export default function StatsPage() {
     }).filter((d) => d.count > 0);
   }, [filteredSessions]);
 
+  // Feste 12-Wochen-Konsistenz: nutzt Disziplin-Filter, aber nicht den Header-Zeitraumfilter
   const heatmapDays = useMemo(() => {
     const sessionByDate = {};
-    for (const s of filteredSessions) {
+    for (const s of sessions || []) {
+      if (disciplineFilter.length > 0 && !disciplineFilter.includes(s.discipline)) continue;
       sessionByDate[s.date] = (sessionByDate[s.date] || 0) + 1;
+    }
+
+    const compByDate = {};
+    if (disciplineFilter.length === 0) {
+      for (const h of habits || []) {
+        const map = completions?.[h.id] || {};
+        for (const [iso, val] of Object.entries(map)) {
+          if (Number(val) > 0) {
+            compByDate[iso] = (compByDate[iso] || 0) + Number(val);
+          }
+        }
+      }
     }
 
     const days = [];
@@ -1074,12 +1113,13 @@ export default function StatsPage() {
       const count =
         disciplineFilter.length > 0
           ? sessionByDate[iso] || 0
-          : Math.max(sessionByDate[iso] || 0, completionStats.byDate[iso] || 0);
+          : Math.max(sessionByDate[iso] || 0, compByDate[iso] || 0);
       days.push({ iso, date: d, count });
     }
     return days;
-  }, [filteredSessions, completionStats, disciplineFilter, today]);
+  }, [sessions, habits, completions, disciplineFilter, today]);
 
+  // Feste 8-Wochen-Ansicht: nutzt Disziplin-Filter, aber nicht den Header-Zeitraumfilter
   const weeklyBars = useMemo(() => {
     const weeks = [];
     const currentMonday = new Date(today);
@@ -1092,8 +1132,11 @@ export default function StatsPage() {
       const endISO = toISO(end);
       const label = `${start.getDate()}.${start.getMonth() + 1}.`;
 
-      const inWeek = filteredSessions.filter(
-        (s) => s.date >= startISO && s.date <= endISO
+      const inWeek = (sessions || []).filter(
+        (s) =>
+          s.date >= startISO &&
+          s.date <= endISO &&
+          (disciplineFilter.length === 0 || disciplineFilter.includes(s.discipline))
       );
       const minutes = inWeek.reduce((sum, s) => sum + Number(s.duration || 0), 0);
       const count = inWeek.length;
@@ -1104,7 +1147,7 @@ export default function StatsPage() {
     const maxMinutes = Math.max(...weeks.map((w) => w.minutes), 60);
     const hasAnyMinutes = weeks.some((w) => w.minutes > 0);
     return { weeks, maxMinutes, hasAnyMinutes };
-  }, [filteredSessions, today]);
+  }, [sessions, disciplineFilter, today]);
 
   // Only show disciplines that actually have logged sessions in this range
   const activeDisciplineStats = useMemo(() => {
@@ -1381,10 +1424,14 @@ export default function StatsPage() {
         </div>
         </header>
 
-        {/* Core KPIs (selbsterklärend mit klarem Titel) */}
+        {/* Core KPIs (alle klickbar mit Detail-Dialog) */}
         <section className="grid grid-cols-2 gap-3">
-          <Card className="backdrop-blur-xl bg-white/65 dark:bg-neutral-900/55 border border-white/60 dark:border-white/10 shadow-lg shadow-slate-900/5 dark:shadow-black/25">
-            <CardBody className="p-3.5 flex flex-row items-center gap-3">
+          <Card
+            isPressable
+            onPress={() => setActiveKpiModal("streak")}
+            className="backdrop-blur-xl bg-white/65 dark:bg-neutral-900/55 border border-white/60 dark:border-white/10 shadow-lg shadow-slate-900/5 dark:shadow-black/25 transition-all"
+          >
+            <CardBody className="p-3.5 flex flex-row items-center gap-3 text-left">
               <div className="p-2 rounded-xl bg-amber-500/15 text-amber-500 shrink-0">
                 <Flame size={18} />
               </div>
@@ -1404,8 +1451,12 @@ export default function StatsPage() {
             </CardBody>
           </Card>
 
-          <Card className="backdrop-blur-xl bg-white/65 dark:bg-neutral-900/55 border border-white/60 dark:border-white/10 shadow-lg shadow-slate-900/5 dark:shadow-black/25">
-            <CardBody className="p-3.5 flex flex-row items-center gap-3">
+          <Card
+            isPressable
+            onPress={() => setActiveKpiModal("sessions")}
+            className="backdrop-blur-xl bg-white/65 dark:bg-neutral-900/55 border border-white/60 dark:border-white/10 shadow-lg shadow-slate-900/5 dark:shadow-black/25 transition-all"
+          >
+            <CardBody className="p-3.5 flex flex-row items-center gap-3 text-left">
               <div className="p-2 rounded-xl bg-indigo-500/15 text-indigo-500 shrink-0">
                 <Activity size={18} />
               </div>
@@ -1424,8 +1475,12 @@ export default function StatsPage() {
           </Card>
 
           {kpis.totalMinutes > 0 && (
-            <Card className="backdrop-blur-xl bg-white/65 dark:bg-neutral-900/55 border border-white/60 dark:border-white/10 shadow-lg shadow-slate-900/5 dark:shadow-black/25">
-              <CardBody className="p-3.5 flex flex-row items-center gap-3">
+            <Card
+              isPressable
+              onPress={() => setActiveKpiModal("time")}
+              className="backdrop-blur-xl bg-white/65 dark:bg-neutral-900/55 border border-white/60 dark:border-white/10 shadow-lg shadow-slate-900/5 dark:shadow-black/25 transition-all"
+            >
+              <CardBody className="p-3.5 flex flex-row items-center gap-3 text-left">
                 <div className="p-2 rounded-xl bg-violet-500/15 text-violet-500 shrink-0">
                   <Clock size={18} />
                 </div>
@@ -1447,8 +1502,12 @@ export default function StatsPage() {
           )}
 
           {(kpis.runKm > 0 || kpis.swimM > 0) && (
-            <Card className="backdrop-blur-xl bg-white/65 dark:bg-neutral-900/55 border border-white/60 dark:border-white/10 shadow-lg shadow-slate-900/5 dark:shadow-black/25">
-              <CardBody className="p-3.5 flex flex-row items-center gap-3">
+            <Card
+              isPressable
+              onPress={() => setActiveKpiModal("distance")}
+              className="backdrop-blur-xl bg-white/65 dark:bg-neutral-900/55 border border-white/60 dark:border-white/10 shadow-lg shadow-slate-900/5 dark:shadow-black/25 transition-all"
+            >
+              <CardBody className="p-3.5 flex flex-row items-center gap-3 text-left">
                 <div className="p-2 rounded-xl bg-sky-500/15 text-sky-500 shrink-0">
                   <Route size={18} />
                 </div>
@@ -2557,71 +2616,118 @@ export default function StatsPage() {
                 </ModalHeader>
 
                 <ModalBody className="space-y-3 px-4 pt-1">
-                  <div className="p-3.5 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-between gap-3">
-                    <div>
-                      <div className="text-[11px] font-semibold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
-                        Pace
+                  {lastRunComparison.similar ? (
+                    <>
+                      {/* Side-by-Side Vergleich: Ähnlicher Lauf vs. Letzter Lauf */}
+                      <div className="grid grid-cols-2 gap-2.5">
+                        <div className="p-3 rounded-2xl bg-slate-100/80 dark:bg-neutral-800/60 border border-slate-200/70 dark:border-neutral-800">
+                          <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 dark:text-neutral-500">
+                            Ähnlicher Lauf
+                          </div>
+                          <div className="text-lg font-extrabold text-slate-800 dark:text-neutral-100 tabular-nums mt-0.5">
+                            {lastRunComparison.similar.paceStr}
+                          </div>
+                          <div className="text-[11px] text-slate-500 dark:text-neutral-400 tabular-nums mt-0.5">
+                            {lastRunComparison.similar.km} km · {lastRunComparison.similar.min} min
+                          </div>
+                          <div className="text-[10px] text-slate-400 mt-0.5 tabular-nums">
+                            {lastRunComparison.similar.date}
+                            {!lastRunComparison.sameEnv
+                              ? ` · ${
+                                  lastRunComparison.similar.environment === "treadmill"
+                                    ? "Laufband"
+                                    : "Outdoor"
+                                }`
+                              : ""}
+                          </div>
+                        </div>
+
+                        <div className="p-3 rounded-2xl bg-emerald-500/10 border border-emerald-500/25">
+                          <div className="text-[10px] font-semibold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
+                            Letzter Lauf
+                          </div>
+                          <div className="text-lg font-extrabold text-slate-900 dark:text-white tabular-nums mt-0.5">
+                            {lastRunComparison.latest.paceStr || "—"}
+                          </div>
+                          <div className="text-[11px] text-slate-600 dark:text-neutral-300 tabular-nums mt-0.5">
+                            {lastRunComparison.latest.km} km · {lastRunComparison.latest.min} min
+                          </div>
+                          {lastRunComparison.deltaSec !== null && (
+                            <div
+                              className={`text-[10px] font-bold mt-0.5 ${
+                                lastRunComparison.deltaSec < 0
+                                  ? "text-emerald-600 dark:text-emerald-400"
+                                  : lastRunComparison.deltaSec > 0
+                                  ? "text-rose-500"
+                                  : "text-slate-500 dark:text-neutral-400"
+                              }`}
+                            >
+                              {lastRunComparison.deltaSec < 0
+                                ? `↑ ${Math.abs(lastRunComparison.deltaSec)}s/km schneller`
+                                : lastRunComparison.deltaSec > 0
+                                ? `↓ +${lastRunComparison.deltaSec}s/km`
+                                : "→ Gleiche Pace"}
+                            </div>
+                          )}
+                        </div>
                       </div>
-                      <div className="text-2xl font-extrabold text-slate-900 dark:text-white tabular-nums">
-                        {lastRunComparison.latest.paceStr || "—"}
-                      </div>
-                    </div>
-                    <div className="text-right">
-                      <div className="text-sm font-bold text-slate-800 dark:text-neutral-100 tabular-nums">
-                        {lastRunComparison.latest.km} km · {lastRunComparison.latest.min} min
-                      </div>
-                      {lastRunComparison.deltaSec !== null && (
-                        <div
-                          className={`text-xs font-semibold ${
-                            lastRunComparison.deltaSec < 0
-                              ? "text-emerald-600 dark:text-emerald-400"
-                              : lastRunComparison.deltaSec > 0
-                              ? "text-rose-500"
-                              : "text-slate-500 dark:text-neutral-400"
-                          }`}
-                        >
-                          {lastRunComparison.deltaSec < 0
-                            ? `↑ ${Math.abs(lastRunComparison.deltaSec)}s/km schneller`
-                            : lastRunComparison.deltaSec > 0
-                            ? `↓ +${lastRunComparison.deltaSec}s/km`
-                            : "→ Gleiche Pace"}
+
+                      {/* Verlaufs-Graph ähnlicher Läufe */}
+                      {lastRunComparison.similarHistory?.length >= 2 && (
+                        <div className="p-3.5 rounded-2xl bg-slate-100/70 dark:bg-neutral-800/50 border border-slate-200/60 dark:border-neutral-800 space-y-2">
+                          <div className="flex items-center justify-between text-[11px]">
+                            <span className="font-semibold text-slate-600 dark:text-neutral-300">
+                              Pace-Verlauf ähnlicher Läufe
+                            </span>
+                            <span className="text-slate-400 dark:text-neutral-500">
+                              höher = schneller
+                            </span>
+                          </div>
+                          <ProgressionChart
+                            points={lastRunComparison.similarHistory}
+                            gradId="last-run-similar-grad"
+                            invertY
+                            trendStatus={
+                              lastRunComparison.deltaSec < 0
+                                ? "up"
+                                : lastRunComparison.deltaSec > 0
+                                ? "down"
+                                : "flat"
+                            }
+                            formatVal={(_, p) => p.shortPace}
+                          />
                         </div>
                       )}
-                    </div>
-                  </div>
 
-                  {lastRunComparison.similar ? (
-                    <div className="p-3.5 rounded-2xl bg-slate-100/80 dark:bg-neutral-800/60 border border-slate-200/70 dark:border-neutral-800 space-y-2 text-xs">
-                      <div className="flex items-center justify-between text-slate-500 dark:text-neutral-400">
-                        <span>
-                          Ähnlicher Lauf ({lastRunComparison.similar.date}
-                          {!lastRunComparison.sameEnv
-                            ? ` · ${
-                                lastRunComparison.similar.environment === "treadmill"
-                                  ? "Laufband"
-                                  : "Outdoor"
-                              }`
-                            : ""}
-                          )
-                        </span>
-                        <span className="font-semibold text-slate-800 dark:text-neutral-100 tabular-nums">
-                          {lastRunComparison.similar.km} km ·{" "}
-                          {lastRunComparison.similar.paceStr}
-                        </span>
-                      </div>
-                      <div className="pt-1.5 border-t border-slate-200/70 dark:border-neutral-700/70 flex items-center justify-between">
-                        <span className="text-slate-500 dark:text-neutral-400">
+                      {/* Nächstes Ziel */}
+                      <div className="px-3.5 py-2.5 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-between text-xs">
+                        <span className="text-slate-600 dark:text-neutral-300 font-medium">
                           Nächstes Ziel
                         </span>
                         <span className="font-bold text-emerald-600 dark:text-emerald-400 tabular-nums">
                           unter {lastRunComparison.targetPaceStr}
                         </span>
                       </div>
-                    </div>
+                    </>
                   ) : (
-                    <div className="text-xs text-slate-400 dark:text-neutral-500 px-1">
-                      Ab dem 2. Lauf erscheint hier der Vergleich zu einem ähnlichen Lauf.
-                    </div>
+                    <>
+                      <div className="p-3.5 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-between gap-3">
+                        <div>
+                          <div className="text-[11px] font-semibold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
+                            Pace
+                          </div>
+                          <div className="text-2xl font-extrabold text-slate-900 dark:text-white tabular-nums">
+                            {lastRunComparison.latest.paceStr || "—"}
+                          </div>
+                        </div>
+                        <div className="text-right text-sm font-bold text-slate-800 dark:text-neutral-100 tabular-nums">
+                          {lastRunComparison.latest.km} km · {lastRunComparison.latest.min} min
+                        </div>
+                      </div>
+                      <div className="text-xs text-slate-400 dark:text-neutral-500 px-1">
+                        Ab dem 2. Lauf erscheint hier der Vergleich zu einem ähnlichen Lauf.
+                      </div>
+                    </>
                   )}
                 </ModalBody>
 
@@ -2637,6 +2743,268 @@ export default function StatsPage() {
               </>
             )
           }
+        </ModalContent>
+      </Modal>
+
+      <Modal
+        isOpen={!!activeKpiModal}
+        onOpenChange={(open) => {
+          if (!open) setActiveKpiModal(null);
+        }}
+        placement="bottom-center"
+        backdrop="blur"
+        scrollBehavior="inside"
+        className="max-w-full sm:max-w-lg m-0 sm:m-auto"
+      >
+        <ModalContent className="bg-white dark:bg-neutral-900 border border-slate-200 dark:border-neutral-800 rounded-t-3xl sm:rounded-2xl max-h-[90dvh]">
+          {(closeModal) => (
+            <>
+              <ModalHeader className="flex items-center gap-3 px-4 pt-4 pb-2">
+                <div
+                  className={`p-2 rounded-xl border ${
+                    activeKpiModal === "streak"
+                      ? "bg-amber-500/15 text-amber-500 border-amber-500/30"
+                      : activeKpiModal === "sessions"
+                      ? "bg-indigo-500/15 text-indigo-500 border-indigo-500/30"
+                      : activeKpiModal === "time"
+                      ? "bg-violet-500/15 text-violet-500 border-violet-500/30"
+                      : "bg-sky-500/15 text-sky-500 border-sky-500/30"
+                  }`}
+                >
+                  {activeKpiModal === "streak" && <Flame size={18} />}
+                  {activeKpiModal === "sessions" && <Activity size={18} />}
+                  {activeKpiModal === "time" && <Clock size={18} />}
+                  {activeKpiModal === "distance" && <Route size={18} />}
+                </div>
+                <div>
+                  <div className="text-base font-bold text-slate-900 dark:text-white">
+                    {activeKpiModal === "streak"
+                      ? "Aktiv-Streak"
+                      : activeKpiModal === "sessions"
+                      ? "Einheiten"
+                      : activeKpiModal === "time"
+                      ? "Trainingszeit"
+                      : kpis.runKm > 0
+                      ? "Lauf- & Schwimmdistanz"
+                      : "Schwimmdistanz"}
+                  </div>
+                  <div className="text-xs font-normal text-slate-500 dark:text-neutral-400">
+                    Zeitraum: {overallTrend.rangeLabel}
+                  </div>
+                </div>
+              </ModalHeader>
+
+              <ModalBody className="space-y-3 px-4 pt-1">
+                {activeKpiModal === "streak" && (
+                  <>
+                    <div className="grid grid-cols-2 gap-2.5">
+                      <div className="p-3 rounded-2xl bg-amber-500/10 border border-amber-500/20">
+                        <div className="text-[11px] font-semibold text-amber-600 dark:text-amber-400">
+                          Wochen-Streak
+                        </div>
+                        <div className="text-xl font-extrabold text-slate-900 dark:text-white tabular-nums mt-0.5">
+                          {trainingStreak.weeks} Wo.
+                        </div>
+                      </div>
+                      <div className="p-3 rounded-2xl bg-slate-100/80 dark:bg-neutral-800/60 border border-slate-200/70 dark:border-neutral-800">
+                        <div className="text-[11px] font-semibold text-slate-500 dark:text-neutral-400">
+                          Tage in Folge
+                        </div>
+                        <div className="text-xl font-extrabold text-slate-900 dark:text-white tabular-nums mt-0.5">
+                          {trainingStreak.days} Tage
+                        </div>
+                      </div>
+                    </div>
+
+                    {(detailedStreaks?.gymGoalWeeks > 0 ||
+                      Object.keys(detailedStreaks?.disciplines || {}).length > 0) && (
+                      <div className="p-3.5 rounded-2xl bg-slate-100/80 dark:bg-neutral-800/60 border border-slate-200/70 dark:border-neutral-800 space-y-2 text-xs">
+                        {detailedStreaks?.gymGoalWeeks > 0 && (
+                          <div className="flex items-center justify-between">
+                            <span className="text-slate-600 dark:text-neutral-300">
+                              Gym Wochenziel-Streak
+                            </span>
+                            <span className="font-bold text-slate-900 dark:text-white tabular-nums">
+                              {detailedStreaks.gymGoalWeeks} Wo.
+                            </span>
+                          </div>
+                        )}
+                        {DISCIPLINE_LIST.map((d) => {
+                          const w = detailedStreaks?.disciplines?.[d.key] || 0;
+                          if (w <= 0) return null;
+                          return (
+                            <div
+                              key={d.key}
+                              className="flex items-center justify-between"
+                            >
+                              <span className="text-slate-600 dark:text-neutral-300">
+                                {d.label}
+                              </span>
+                              <span className="font-bold text-slate-900 dark:text-white tabular-nums">
+                                {w} Wo.
+                              </span>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </>
+                )}
+
+                {activeKpiModal === "sessions" && (
+                  <>
+                    <div className="p-3.5 rounded-2xl bg-indigo-500/10 border border-indigo-500/20 flex items-center justify-between">
+                      <div>
+                        <div className="text-[11px] font-semibold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">
+                          Gesamt
+                        </div>
+                        <div className="text-2xl font-extrabold text-slate-900 dark:text-white tabular-nums">
+                          {kpis.totalSessions}{" "}
+                          {kpis.totalSessions === 1 ? "Einheit" : "Einheiten"}
+                        </div>
+                      </div>
+                      <div className="text-right text-xs font-semibold text-slate-700 dark:text-neutral-200 tabular-nums">
+                        Ø {insights.avgSessionsPerWeek} / Woche
+                      </div>
+                    </div>
+
+                    {distribution.length > 0 && (
+                      <div className="p-3.5 rounded-2xl bg-slate-100/80 dark:bg-neutral-800/60 border border-slate-200/70 dark:border-neutral-800 space-y-2 text-xs">
+                        {distribution.map((d) => (
+                          <div
+                            key={d.key}
+                            className="flex items-center justify-between"
+                          >
+                            <span className="font-medium text-slate-700 dark:text-neutral-200">
+                              {d.label}
+                            </span>
+                            <span className="font-bold text-slate-900 dark:text-white tabular-nums">
+                              {d.count} ({d.pct}%)
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </>
+                )}
+
+                {activeKpiModal === "time" && (
+                  <>
+                    <div className="p-3.5 rounded-2xl bg-violet-500/10 border border-violet-500/20 flex items-center justify-between">
+                      <div>
+                        <div className="text-[11px] font-semibold uppercase tracking-wider text-violet-600 dark:text-violet-400">
+                          Gesamtzeit
+                        </div>
+                        <div className="text-2xl font-extrabold text-slate-900 dark:text-white tabular-nums">
+                          {kpis.totalMinutes >= 60
+                            ? `${(kpis.totalMinutes / 60).toFixed(1)} h`
+                            : `${kpis.totalMinutes} min`}
+                        </div>
+                      </div>
+                      <div className="text-right text-xs font-semibold text-slate-700 dark:text-neutral-200 tabular-nums">
+                        Ø {insights.avgMinutesPerWeek} min / Wo.
+                      </div>
+                    </div>
+
+                    {activeDisciplineStats.some((d) => d.minutes > 0) && (
+                      <div className="p-3.5 rounded-2xl bg-slate-100/80 dark:bg-neutral-800/60 border border-slate-200/70 dark:border-neutral-800 space-y-2 text-xs">
+                        {activeDisciplineStats
+                          .filter((d) => d.minutes > 0)
+                          .map((d) => (
+                            <div
+                              key={d.key}
+                              className="flex items-center justify-between"
+                            >
+                              <span className="font-medium text-slate-700 dark:text-neutral-200">
+                                {d.label}
+                              </span>
+                              <span className="font-bold text-slate-900 dark:text-white tabular-nums">
+                                {d.minutes >= 60
+                                  ? `${(d.minutes / 60).toFixed(1)} h`
+                                  : `${d.minutes} min`}{" "}
+                                (Ø {Math.round(d.minutes / d.count)} min)
+                              </span>
+                            </div>
+                          ))}
+                      </div>
+                    )}
+                  </>
+                )}
+
+                {activeKpiModal === "distance" && (
+                  <div className="space-y-2.5">
+                    {kpis.runKm > 0 && (() => {
+                      const runStat = activeDisciplineStats.find(
+                        (d) => d.key === "running"
+                      );
+                      return (
+                        <div className="p-3.5 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-between">
+                          <div>
+                            <div className="text-[11px] font-semibold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
+                              Laufen
+                            </div>
+                            <div className="text-2xl font-extrabold text-slate-900 dark:text-white tabular-nums">
+                              {kpis.runKm.toFixed(1)} km
+                            </div>
+                          </div>
+                          {runStat && (
+                            <div className="text-right text-xs text-slate-600 dark:text-neutral-300 tabular-nums">
+                              <div className="font-bold">
+                                {runStat.count}{" "}
+                                {runStat.count === 1 ? "Lauf" : "Läufe"}
+                              </div>
+                              {runStat.bestPace && (
+                                <div>Beste Pace: {runStat.bestPace}</div>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })()}
+
+                    {kpis.swimM > 0 && (() => {
+                      const swimStat = activeDisciplineStats.find(
+                        (d) => d.key === "swimming"
+                      );
+                      return (
+                        <div className="p-3.5 rounded-2xl bg-sky-500/10 border border-sky-500/20 flex items-center justify-between">
+                          <div>
+                            <div className="text-[11px] font-semibold uppercase tracking-wider text-sky-600 dark:text-sky-400">
+                              Schwimmen
+                            </div>
+                            <div className="text-2xl font-extrabold text-slate-900 dark:text-white tabular-nums">
+                              {kpis.swimM} m
+                            </div>
+                          </div>
+                          {swimStat && (
+                            <div className="text-right text-xs text-slate-600 dark:text-neutral-300 tabular-nums">
+                              <div className="font-bold">
+                                {swimStat.count}{" "}
+                                {swimStat.count === 1 ? "Einheit" : "Einheiten"}
+                              </div>
+                              {swimStat.bestPace && (
+                                <div>Beste Pace: {swimStat.bestPace}</div>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })()}
+                  </div>
+                )}
+              </ModalBody>
+
+              <ModalFooter className="px-4 pb-5">
+                <Button
+                  className="w-full font-semibold"
+                  variant="flat"
+                  onPress={closeModal}
+                >
+                  Schließen
+                </Button>
+              </ModalFooter>
+            </>
+          )}
         </ModalContent>
       </Modal>
     </div>

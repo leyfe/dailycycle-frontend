@@ -1,5 +1,5 @@
 // src/pages/HomePage.jsx
-import { useContext, useMemo, useState } from "react";
+import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { AppContext } from "../context/AppContext";
 import BottomNav from "../components/layout/BottomNav.jsx";
 import HabitGroup from "../components/habits/HabitGroup";
@@ -10,6 +10,8 @@ import GymSplitCard from "../components/gym/GymSplitCard.jsx";
 import Background from "../components/ui/Background.jsx";
 import {
   Button,
+  Card,
+  CardBody,
   Dropdown,
   DropdownTrigger,
   DropdownMenu,
@@ -23,7 +25,7 @@ import {
 } from "@nextui-org/react";
 import * as Icons from "lucide-react";
 import { Flame, Trash2, Pencil, Plus, Target, MoreVertical, Check, Trophy } from "lucide-react";
-import { toISO, weekIsoList } from "@/utils/habitUtils";
+import { addDays, toISO, weekIsoList } from "@/utils/habitUtils";
 import { computeChallengeProgress } from "@/utils/challengeUtils";
 import {
   FREE_EXERCISES,
@@ -145,6 +147,29 @@ export default function HomePage() {
   const [editSession, setEditSession] = useState(null);
   const [showChallengeModal, setShowChallengeModal] = useState(false);
   const [showChallengeDetails, setShowChallengeDetails] = useState(false);
+  const [heroIdx, setHeroIdx] = useState(0);
+  const [heroHeight, setHeroHeight] = useState(null);
+  const heroRef = useRef(null);
+  const heroSlideRefs = useRef([]);
+
+  useEffect(() => {
+    const el = heroSlideRefs.current[heroIdx];
+    if (!el) return;
+    const measure = () => {
+      if (el.offsetHeight > 0) setHeroHeight(el.offsetHeight);
+    };
+    // Kurze Verzögerung beim Wischen, damit iOS/Mobile-Snap nicht mitten in der Geste springt
+    const t = setTimeout(measure, 90);
+    if (typeof ResizeObserver === "undefined") {
+      return () => clearTimeout(t);
+    }
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => {
+      clearTimeout(t);
+      ro.disconnect();
+    };
+  }, [heroIdx, challengeProgressList.length, gymConfig]);
   const [challengeDraft, setChallengeDraft] = useState(() => {
     const range = getDefaultChallengeRange("total", "month");
     const base = {
@@ -354,13 +379,289 @@ export default function HomePage() {
           </span>
         </section>
 
-        {/* Gym Split Tracker */}
-        <GymSplitCard
-          onLogSplitDay={(splitDay) => {
-            setQuickLogPreset({ discipline: "gym", focus: splitDay });
-            setShowQuickLog(true);
-          }}
-        />
+        {/* Wischbare Hero-Karten: Gym Split + aktive Challenges */}
+        <section className="space-y-2">
+          <div
+            className="overflow-hidden"
+            style={{
+              height: heroHeight ? `${heroHeight}px` : undefined,
+              transition: "height 280ms cubic-bezier(0.22, 1, 0.36, 1)",
+            }}
+          >
+            <div
+              ref={heroRef}
+              onScroll={() => {
+                const el = heroRef.current;
+                if (!el || !el.clientWidth) return;
+                const stride = el.clientWidth + 12; // w-full + gap-3 (12px)
+                const idx = Math.round(el.scrollLeft / stride);
+                if (idx !== heroIdx) setHeroIdx(idx);
+              }}
+              className="flex items-start overflow-x-auto snap-x snap-mandatory no-scrollbar gap-3 scroll-smooth"
+            >
+              <div
+                ref={(el) => (heroSlideRefs.current[0] = el)}
+                className="snap-center shrink-0 w-full"
+              >
+                <GymSplitCard
+                  onLogSplitDay={(splitDay) => {
+                    setQuickLogPreset({ discipline: "gym", focus: splitDay });
+                    setShowQuickLog(true);
+                  }}
+                />
+              </div>
+
+              {challengeProgressList.map((ch, idx) => {
+              const isDone = ch.achieved || ch.todayDone;
+              const startQuick = () => {
+                setQuickLogPreset({
+                  discipline:
+                    ch.unit === "km"
+                      ? "running"
+                      : ch.exerciseName
+                      ? "free"
+                      : ch.discipline || "free",
+                  focus:
+                    ch.unit === "km"
+                      ? undefined
+                      : ch.exerciseName
+                      ? "Challenge"
+                      : undefined,
+                  exercise: ch.exerciseName || null,
+                });
+                setShowQuickLog(true);
+              };
+              const rangeHint =
+                ch.startISO && ch.endISO
+                  ? `${ch.startISO.slice(8, 10)}.${ch.startISO.slice(5, 7)}. – ${ch.endISO.slice(8, 10)}.${ch.endISO.slice(5, 7)}.`
+                  : "";
+
+              return (
+                <div
+                  key={ch.id}
+                  ref={(el) => (heroSlideRefs.current[idx + 1] = el)}
+                  className="snap-center shrink-0 w-full"
+                >
+                  <Card
+                    className={`backdrop-blur-xl bg-white/65 dark:bg-neutral-900/55 shadow-lg shadow-slate-900/5 dark:shadow-black/25 transition-all duration-500 ${
+                      isDone
+                        ? "border border-emerald-500/35"
+                        : "border border-white/60 dark:border-white/10"
+                    }`}
+                  >
+                    <CardBody className="p-4 space-y-3.5">
+                      {/* Header */}
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <div
+                            className={`p-2 rounded-xl shrink-0 ${
+                              isDone
+                                ? "bg-emerald-500/15 text-emerald-500"
+                                : "bg-amber-500/15 text-amber-500"
+                            }`}
+                          >
+                            <Target size={17} />
+                          </div>
+                          <div className="min-w-0">
+                            <div className="font-bold text-sm text-slate-900 dark:text-white truncate">
+                              {ch.title}
+                            </div>
+                            <div className="text-[11px] text-slate-500 dark:text-neutral-400 tabular-nums">
+                              {ch.mode === "daily"
+                                ? `${ch.current} / ${ch.targetCount} Tage`
+                                : `${ch.current} / ${ch.target} ${ch.uLabel}`}
+                              {rangeHint ? ` · ${rangeHint}` : ""}
+                            </div>
+                          </div>
+                        </div>
+
+                        <Dropdown>
+                          <DropdownTrigger>
+                            <Button
+                              size="sm"
+                              variant="light"
+                              radius="full"
+                              isIconOnly
+                              aria-label={`Challenge ${ch.title} Optionen`}
+                              className="text-slate-500 dark:text-neutral-400 shrink-0"
+                            >
+                              <MoreVertical size={16} />
+                            </Button>
+                          </DropdownTrigger>
+                          <DropdownMenu
+                            aria-label="Challenge Aktionen"
+                            onAction={(key) => {
+                              if (key === "edit") {
+                                const m = ch.mode || "total";
+                                const p = ch.period || "month";
+                                const fallbackRange = getDefaultChallengeRange(m, p);
+                                setChallengeDraft({
+                                  id: ch.id,
+                                  title: ch.title,
+                                  mode: m,
+                                  target: String(ch.target || 100),
+                                  unit: ch.unit || "reps",
+                                  period: p,
+                                  exerciseName: ch.exerciseName || "",
+                                  discipline: ch.discipline || "",
+                                  startDate: ch.startDate || fallbackRange.startDate,
+                                  endDate: ch.endDate || fallbackRange.endDate,
+                                });
+                                setShowChallengeDetails(
+                                  Boolean(ch.startDate || ch.endDate)
+                                );
+                                setShowChallengeModal(true);
+                              }
+                              if (key === "delete") {
+                                showConfirmToast({
+                                  id: `del-ch-${ch.id}`,
+                                  title: "Challenge löschen?",
+                                  description: ch.title,
+                                  confirmLabel: "Löschen",
+                                  tone: "danger",
+                                  onConfirm: () => deleteChallenge(ch.id),
+                                });
+                              }
+                            }}
+                          >
+                            <DropdownItem key="edit" startContent={<Pencil size={14} />}>
+                              Bearbeiten
+                            </DropdownItem>
+                            <DropdownItem
+                              key="delete"
+                              color="danger"
+                              className="text-danger"
+                              startContent={<Trash2 size={14} />}
+                            >
+                              Löschen
+                            </DropdownItem>
+                          </DropdownMenu>
+                        </Dropdown>
+                      </div>
+
+                      {/* Progress Bar (Amber/Orange-Gradient wie Split) */}
+                      <div className="h-1.5 w-full rounded-full bg-slate-100 dark:bg-neutral-800 overflow-hidden">
+                        <div
+                          style={{ width: `${ch.pct}%` }}
+                          className={`h-full rounded-full transition-all duration-700 ${
+                            isDone
+                              ? "bg-gradient-to-r from-emerald-400 to-teal-500 shadow-[0_0_12px_rgba(16,185,129,0.4)]"
+                              : "bg-gradient-to-r from-amber-500 via-orange-500 to-yellow-400 shadow-[0_0_12px_rgba(245,158,11,0.45)]"
+                          }`}
+                        />
+                      </div>
+
+                      {/* Quick-Action CTA */}
+                      <button
+                        type="button"
+                        onClick={startQuick}
+                        className={`w-full rounded-2xl py-2.5 px-3.5 border flex items-center justify-between active:scale-[0.98] transition-all ${
+                          isDone
+                            ? "bg-emerald-500/10 border-emerald-500/25 hover:bg-emerald-500/15"
+                            : "bg-amber-500/10 dark:bg-amber-500/15 border-amber-500/25 hover:bg-amber-500/15 dark:hover:bg-amber-500/20"
+                        }`}
+                      >
+                        <div className="text-left min-w-0">
+                          <div
+                            className={`text-[10px] uppercase tracking-wider font-semibold ${
+                              isDone
+                                ? "text-emerald-600 dark:text-emerald-300"
+                                : "text-amber-600/90 dark:text-amber-300/90"
+                            }`}
+                          >
+                            {isDone ? "Challenge erreicht" : "Aktive Challenge"}
+                          </div>
+                          <div className="text-sm font-bold text-slate-900 dark:text-white leading-tight truncate mt-0.5">
+                            {ch.statusText}
+                          </div>
+                        </div>
+                        <span
+                          className={`w-9 h-9 rounded-full text-white shadow-md flex items-center justify-center shrink-0 ${
+                            isDone
+                              ? "bg-gradient-to-r from-emerald-500 to-teal-500 shadow-emerald-500/30"
+                              : "bg-gradient-to-r from-amber-500 via-orange-500 to-amber-600 shadow-amber-500/30"
+                          }`}
+                        >
+                          {isDone ? (
+                            <Check size={16} />
+                          ) : (
+                            <Plus size={16} />
+                          )}
+                        </span>
+                      </button>
+
+                      {/* 7-Tage-Wochenleiste (Mo–So): wann wurde die Challenge gemacht */}
+                      <div className="grid grid-cols-7 gap-1 pt-1 border-t border-slate-100 dark:border-neutral-800/80">
+                        {weekIsoList(activeDate).map((iso, dIdx) => {
+                          const dayLabels = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
+                          const val = Number((ch.byDay?.[iso] || 0).toFixed(1));
+                          const dayHit =
+                            ch.mode === "daily" ? val >= Number(ch.target || 1) : val > 0;
+                          return (
+                            <div
+                              key={iso}
+                              className="flex flex-col items-center gap-1 pt-1.5"
+                            >
+                              <span className="text-[10px] font-medium text-slate-400 dark:text-neutral-500">
+                                {dayLabels[dIdx]}
+                              </span>
+                              {val > 0 ? (
+                                <span
+                                  className={`text-[10px] font-bold px-1.5 py-0.5 rounded-md tabular-nums ${
+                                    dayHit && (isDone || ch.mode === "daily")
+                                      ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-300"
+                                      : "bg-amber-500/15 text-amber-600 dark:text-amber-300"
+                                  }`}
+                                >
+                                  {val}
+                                </span>
+                              ) : (
+                                <span className="w-1.5 h-1.5 rounded-full bg-slate-200 dark:bg-neutral-800 my-1.5" />
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </CardBody>
+                  </Card>
+                </div>
+              );
+            })}
+            </div>
+          </div>
+
+          {/* Zentrierte Pagination Dots */}
+          {challengeProgressList.length > 0 && (
+            <div className="w-full flex items-center justify-center gap-1.5 pt-0.5">
+              {Array.from({ length: 1 + challengeProgressList.length }).map(
+                (_, i) => (
+                  <button
+                    key={i}
+                    type="button"
+                    aria-label={`Karte ${i + 1}`}
+                    onClick={() => {
+                      const el = heroRef.current;
+                      if (el) {
+                        el.scrollTo({
+                          left: i * (el.clientWidth + 12),
+                          behavior: "smooth",
+                        });
+                      }
+                      setHeroIdx(i);
+                    }}
+                    className={`h-1.5 rounded-full transition-all ${
+                      heroIdx === i
+                        ? i === 0
+                          ? "w-4 bg-indigo-500"
+                          : "w-4 bg-amber-500"
+                        : "w-1.5 bg-slate-300 dark:bg-neutral-700"
+                    }`}
+                  />
+                )
+              )}
+            </div>
+          )}
+        </section>
 
         {/* Today's Logged Sessions */}
         <section className="space-y-2.5">
@@ -571,7 +872,7 @@ export default function HomePage() {
           ))}
         </section>
 
-        {/* Challenges (auf Startseite anlegen & starten wie Routinen) */}
+        {/* Challenges (unten inkl. + Challenge) */}
         <section className="space-y-4 pt-1">
           <div className="flex items-center justify-between px-1">
             <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-neutral-400">
@@ -595,7 +896,7 @@ export default function HomePage() {
                 setShowChallengeDetails(false);
                 setShowChallengeModal(true);
               }}
-              className="text-xs text-slate-500 dark:text-neutral-400 hover:text-amber-500"
+              className="text-xs text-slate-500 dark:text-neutral-400 hover:text-amber-500 transition-colors"
             >
               + Challenge
             </button>
@@ -608,7 +909,7 @@ export default function HomePage() {
                 const ringRatio = Math.max(0, Math.min(1, ch.pct / 100));
                 return (
                   <div
-                    key={ch.id}
+                    key={`bottom-${ch.id}`}
                     className={`relative group flex items-center justify-between py-3 px-4 border rounded-2xl transition-all duration-500 ${
                       isDone
                         ? "backdrop-blur-xl bg-white/50 dark:bg-neutral-900/45 border-emerald-500/30 shadow-sm"
@@ -697,7 +998,6 @@ export default function HomePage() {
                       </Dropdown>
                     </div>
 
-                    {/* Runder + Button mit Fortschrittsring-Kontur wie bei HabitCard */}
                     <div className="relative flex items-center justify-center w-12 h-12 shrink-0">
                       {!isDone && (
                         <svg
@@ -767,6 +1067,7 @@ export default function HomePage() {
             </div>
           )}
         </section>
+
       </main>
 
       {/* BottomNav is rendered persistently in App.jsx */}

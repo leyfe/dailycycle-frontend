@@ -219,6 +219,23 @@ html, body, #root + #app-scroll */
   min-height: 0;
 }
 
+@keyframes floatOrb {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(24px, -18px, 0) scale(1.08);
+  }
+}
+
+.animate-float-orb {
+  animation: floatOrb 12s ease-in-out infinite;
+}
+
+.animate-float-orb-reverse {
+  animation: floatOrb 16s ease-in-out infinite reverse;
+}
+
 /* Ensure NextUI modal portals always sit above BottomNav (z-50) and sticky headers */
 section[role="dialog"],
 [data-slot="backdrop"],

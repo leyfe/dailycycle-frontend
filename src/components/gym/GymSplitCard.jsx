@@ -89,7 +89,22 @@ export default function GymSplitCard({ onLogSplitDay }) {
   const doneDays = weekGymSessions.length;
   const goalReached = doneDays >= targetDays;
   const progressPct = Math.min(100, Math.round((doneDays / targetDays) * 100));
-  const otherDays = split.days.filter((d) => d !== nextDay);
+
+  const orderedOpenDays = useMemo(() => {
+    const counts = {};
+    for (const d of split.days) counts[d] = 0;
+    for (const s of weekGymSessions) {
+      const f = String(s.focus || "").trim().toLowerCase();
+      const match = split.days.find((d) => d.toLowerCase() === f);
+      if (match) counts[match] += 1;
+    }
+    const minDone = Math.min(...split.days.map((d) => counts[d] || 0));
+    const open = split.days.filter((d) => (counts[d] || 0) === minDone);
+    return open.includes(nextDay)
+      ? [nextDay, ...open.filter((d) => d !== nextDay)]
+      : open;
+  }, [split.days, weekGymSessions, nextDay]);
+
   const bonusSuggestions = BONUS_GYM_SUGGESTIONS.filter(
     (b) => !split.days.includes(b)
   );
@@ -115,7 +130,7 @@ export default function GymSplitCard({ onLogSplitDay }) {
       <Card
         className={`relative overflow-visible backdrop-blur-xl bg-white/65 dark:bg-neutral-900/55 shadow-lg shadow-slate-900/5 dark:shadow-black/25 transition-all duration-500 ${
           goalReached
-            ? "border border-slate-300/80 dark:border-neutral-700/80"
+            ? "border border-emerald-500/35"
             : "border border-white/60 dark:border-white/10"
         } ${celebrate ? "animate-shake" : ""}`}
       >
@@ -129,7 +144,7 @@ export default function GymSplitCard({ onLogSplitDay }) {
               <div
                 className={`p-2 rounded-xl shrink-0 transition-colors ${
                   goalReached
-                    ? "bg-slate-200/80 dark:bg-neutral-800 text-slate-600 dark:text-neutral-300"
+                    ? "bg-emerald-500/15 text-emerald-500"
                     : "bg-indigo-500/15 text-indigo-500 dark:text-indigo-400"
                 }`}
               >
@@ -148,7 +163,7 @@ export default function GymSplitCard({ onLogSplitDay }) {
                 </div>
                 <div className="text-[11px] text-slate-500 dark:text-neutral-400">
                   {goalReached ? (
-                    <span className="text-slate-600 dark:text-neutral-300 font-semibold">
+                    <span className="text-emerald-600 dark:text-emerald-400 font-semibold">
                       {doneDays} / {targetDays} Tage · Geschafft
                     </span>
                   ) : (
@@ -177,100 +192,84 @@ export default function GymSplitCard({ onLogSplitDay }) {
               style={{ width: `${progressPct}%` }}
               className={`h-full rounded-full transition-all duration-700 ${
                 goalReached
-                  ? "bg-gradient-to-r from-slate-400 to-slate-500 dark:from-neutral-500 dark:to-neutral-400"
+                  ? "bg-gradient-to-r from-emerald-400 to-teal-500 shadow-[0_0_12px_rgba(16,185,129,0.4)]"
                   : "bg-gradient-to-r from-indigo-500 via-violet-500 to-cyan-400 shadow-[0_0_12px_rgba(99,102,241,0.45)]"
               }`}
             />
           </div>
 
-          {/* Primary CTA: Goal reached -> Neutral Gray + Bonus Suggestion, else Next Split Day */}
+          {/* Primary CTA: Goal reached -> compact completed bar, else horizontal cards for all split days */}
           {goalReached ? (
-            <div className="space-y-2.5">
+            <div className="rounded-xl py-2 px-3 bg-emerald-500/10 border border-emerald-500/25 flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <CheckCircle2 size={15} className="text-emerald-500 shrink-0" />
+                <span className="text-xs font-semibold text-emerald-700 dark:text-emerald-300 truncate">
+                  Wochenziel abgeschlossen
+                </span>
+              </div>
               <button
                 type="button"
                 onClick={() => onLogSplitDay?.(primaryBonus)}
-                className="relative overflow-hidden w-full rounded-2xl py-2.5 px-3.5 bg-gradient-to-r from-slate-600 via-slate-700 to-slate-800 dark:from-neutral-700 dark:via-neutral-800 dark:to-neutral-800 text-white shadow-md shadow-slate-500/15 dark:shadow-black/30 flex items-center justify-between active:scale-[0.98] transition-transform"
+                className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300 active:scale-95 transition-all"
               >
-                <div className="text-left min-w-0 relative z-10">
-                  <div className="text-[10px] uppercase tracking-wider text-white/95 font-semibold flex items-center gap-1">
-                    <CheckCircle2 size={11} /> Split abgeschlossen · Bonus:
-                  </div>
-                  <div className="text-sm font-bold leading-tight mt-0.5 truncate">
-                    {primaryBonus}
-                  </div>
-                </div>
-                <span className="w-8 h-8 rounded-full bg-white/20 flex items-center justify-center shrink-0 relative z-10">
-                  <Plus size={16} />
-                </span>
+                <Plus size={12} />
+                <span>{primaryBonus}</span>
               </button>
-
-              <div className="flex items-center gap-2 overflow-x-auto no-scrollbar py-0.5 -mx-1 px-1">
-                <span className="text-[11px] font-medium text-slate-400 dark:text-neutral-500 shrink-0">
-                  Mehr:
-                </span>
-                {bonusSuggestions.slice(1).concat(split.days).map((day) => (
+            </div>
+          ) : (
+            <div className="space-y-2">
+              {orderedOpenDays.map((day, idx) => {
+                const isNext = idx === 0;
+                const splitStreak = detailedStreaks?.splitDays?.[day] || 0;
+                return (
                   <button
                     key={day}
                     type="button"
                     onClick={() => onLogSplitDay?.(day)}
-                    className="px-3 py-1.5 rounded-xl text-xs font-medium bg-slate-100 dark:bg-neutral-800/80 text-slate-700 dark:text-neutral-300 hover:bg-slate-200/70 dark:hover:bg-neutral-800 shrink-0 active:scale-95 transition-all"
+                    className={`w-full rounded-2xl py-2.5 px-3.5 border flex items-center justify-between gap-2 active:scale-[0.98] transition-all ${
+                      isNext
+                        ? "bg-indigo-500/10 dark:bg-indigo-500/15 border-indigo-500/25 hover:bg-indigo-500/15 dark:hover:bg-indigo-500/20"
+                        : "bg-slate-100/75 dark:bg-neutral-800/60 border-slate-200/80 dark:border-neutral-700/70 hover:bg-slate-200/60 dark:hover:bg-neutral-800"
+                    }`}
                   >
-                    {day}
-                  </button>
-                ))}
-              </div>
-            </div>
-          ) : (
-            <>
-              <button
-                type="button"
-                onClick={() => onLogSplitDay?.(nextDay)}
-                className="w-full rounded-2xl py-2.5 px-3.5 bg-gradient-to-r from-indigo-500 via-violet-500 to-indigo-600 text-white shadow-md shadow-indigo-500/25 flex items-center justify-between active:scale-[0.98] transition-transform"
-              >
-                <div className="text-left min-w-0">
-                  <div className="text-[10px] uppercase tracking-wider text-white/75 font-semibold">
-                    Nächste Einheit
-                  </div>
-                  <div className="text-sm font-bold leading-tight flex items-center gap-1.5 mt-0.5">
-                    <span className="truncate">{nextDay}</span>
-                    {(detailedStreaks?.splitDays?.[nextDay] || 0) > 0 && (
-                      <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-white/15 font-medium opacity-90 shrink-0">
-                        {detailedStreaks.splitDays[nextDay]}w
-                      </span>
-                    )}
-                  </div>
-                </div>
-                <span className="w-8 h-8 rounded-full bg-white/20 flex items-center justify-center shrink-0">
-                  <Plus size={16} />
-                </span>
-              </button>
-
-              {otherDays.length > 0 && (
-                <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
-                  <span className="text-[11px] text-slate-400 dark:text-neutral-500 shrink-0 mr-1">
-                    Oder:
-                  </span>
-                  {otherDays.map((day) => {
-                    const splitStreak = detailedStreaks?.splitDays?.[day] || 0;
-                    return (
-                      <button
-                        key={day}
-                        type="button"
-                        onClick={() => onLogSplitDay?.(day)}
-                        className="px-2.5 py-1.5 rounded-xl text-xs font-medium bg-slate-100 dark:bg-neutral-800/80 text-slate-700 dark:text-neutral-300 hover:bg-slate-200/70 dark:hover:bg-neutral-800 shrink-0 flex items-center gap-1.5 active:scale-95 transition-all"
+                    <div className="text-left min-w-0">
+                      <div
+                        className={`text-[10px] uppercase tracking-wider font-semibold ${
+                          isNext
+                            ? "text-indigo-600/80 dark:text-indigo-300/80"
+                            : "text-slate-400 dark:text-neutral-500"
+                        }`}
                       >
-                        <span>{day}</span>
+                        {isNext ? "Nächste Einheit" : "Alternativ"}
+                      </div>
+                      <div className="text-sm font-bold text-slate-900 dark:text-white leading-tight flex items-center gap-1.5 mt-0.5">
+                        <span className="truncate">{day}</span>
                         {splitStreak > 0 && (
-                          <span className="text-[10px] text-amber-500 font-bold">
+                          <span
+                            className={`text-[10px] px-1.5 py-0.5 rounded-full font-semibold shrink-0 ${
+                              isNext
+                                ? "bg-indigo-500/15 text-indigo-600 dark:text-indigo-300"
+                                : "bg-amber-500/15 text-amber-600 dark:text-amber-300"
+                            }`}
+                          >
                             {splitStreak}w
                           </span>
                         )}
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
-            </>
+                      </div>
+                    </div>
+                    <span
+                      className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 ${
+                        isNext
+                          ? "bg-gradient-to-r from-indigo-500 via-violet-500 to-indigo-600 text-white shadow-md shadow-indigo-500/30"
+                          : "bg-white/90 dark:bg-neutral-700 text-slate-700 dark:text-neutral-200 border border-slate-200/80 dark:border-neutral-600 shadow-sm"
+                      }`}
+                    >
+                      <Plus size={16} />
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
           )}
 
           {/* Minimal 7-Day Week Dots (Mo–So) */}

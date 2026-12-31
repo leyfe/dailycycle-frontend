@@ -25,7 +25,7 @@ function OfflineSyncBadge() {
   if (isOnline && pendingSyncCount === 0 && !isSyncing) return null;
 
   return (
-    <div className="fixed top-[calc(env(safe-area-inset-top)+8px)] left-1/2 -translate-x-1/2 z-40 pointer-events-none">
+    <div className="sticky top-[env(safe-area-inset-top)] z-40 w-full max-w-3xl mx-auto px-4 pt-2">
       <button
         type="button"
         onClick={() => {
@@ -33,10 +33,10 @@ function OfflineSyncBadge() {
             flushOfflineQueue();
           }
         }}
-        className={`pointer-events-auto inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold backdrop-blur-md border shadow-sm transition-all ${
+        className={`w-full flex items-center justify-center gap-2 px-3.5 py-2 rounded-2xl text-xs font-semibold backdrop-blur-xl border shadow-sm transition-all ${
           !isOnline
-            ? "bg-amber-500/15 border-amber-500/30 text-amber-600 dark:text-amber-300"
-            : "bg-indigo-500/15 border-indigo-500/30 text-indigo-600 dark:text-indigo-300 active:scale-95"
+            ? "bg-amber-50/95 dark:bg-amber-950/90 border-amber-500/30 text-amber-700 dark:text-amber-200"
+            : "bg-indigo-50/95 dark:bg-indigo-950/90 border-indigo-500/30 text-indigo-700 dark:text-indigo-200 active:opacity-80"
         }`}
       >
         {!isOnline ? (
@@ -52,7 +52,7 @@ function OfflineSyncBadge() {
             <span>
               {isSyncing
                 ? "Synchronisiere…"
-                : `${pendingSyncCount} ausstehend`}
+                : `${pendingSyncCount} ausstehend · Tippen zum Synchronisieren`}
             </span>
           </>
         )}
@@ -115,7 +115,6 @@ export default function App() {
   return (
     <AppProvider>
       <Background />
-      <OfflineSyncBadge />
 
       <div
         ref={scrollRef}
@@ -123,6 +122,7 @@ export default function App() {
         className="fixed inset-0 z-10 w-full h-[100lvh] overflow-y-auto overflow-x-hidden overscroll-y-contain pt-[env(safe-area-inset-top)]"
         style={{ WebkitOverflowScrolling: "touch" }}
       >
+        <OfflineSyncBadge />
         <div
           key={location.pathname}
           className={navDir === "left" ? "animate-page-left" : "animate-page-right"}
