@@ -124,6 +124,7 @@ export default function HabitIntensityModal({
     finishActiveSession,
     discardActiveSession,
     isDateInTestWeek,
+    hasTestDayForSplitInMonth,
     logTestDay,
     detectSessionPRs,
     bodyWeights,
@@ -163,6 +164,7 @@ export default function HabitIntensityModal({
   const [showBodyWeight, setShowBodyWeight] = useState(false);
   const [editingBw, setEditingBw] = useState(false);
   const [bwInput, setBwInput] = useState("");
+  const [bwDirty, setBwDirty] = useState(false);
   const [sheetDragY, setSheetDragY] = useState(0);
   const [showLongTimerPrompt, setShowLongTimerPrompt] = useState(false);
   const [modalVisible, setModalVisible] = useState(false);
@@ -381,6 +383,7 @@ export default function HabitIntensityModal({
     const latestBw =
       sortedBw.length > 0 ? sortedBw[sortedBw.length - 1]?.weight : null;
     setBwInput(latestBw != null ? String(latestBw) : "");
+    setBwDirty(false);
     autoStartedLiveRef.current = false;
 
     if (isPlannedTestToday && !isEditMode && !resumeActiveSession) {
@@ -855,6 +858,13 @@ export default function HabitIntensityModal({
         date: iso,
       };
 
+      if (bwDirty && bwInput) {
+        const bwVal = Number(String(bwInput).replace(",", "."));
+        if (bwVal > 0 && !Number.isNaN(bwVal)) {
+          await logBodyWeight(bwVal, iso);
+        }
+      }
+
       if (isEditMode) {
         updateSession(editSession.id, payload);
         toast.success("Einheit aktualisiert");
@@ -865,8 +875,14 @@ export default function HabitIntensityModal({
           ...(activeSession || {}),
           ...payload,
         });
-        // If today is a planned Testtag, automatically record results into Testtag evaluation
-        if (isPlannedTestToday) {
+        // Automatisch 1 Testtag pro Split im Monat (egal wann) oder wenn explizit als Testwoche geplant
+        const splitName = focus || meta.label;
+        const shouldLogTest =
+          isPlannedTestToday ||
+          (discipline === "gym" &&
+            Boolean(focus) &&
+            !hasTestDayForSplitInMonth(iso, splitName));
+        if (shouldLogTest) {
           const testResults = cleanExercises.map((ex) => {
             const setList = Array.isArray(ex.setList) ? ex.setList : [];
             const bestSet = setList.reduce(
@@ -1508,7 +1524,8 @@ export default function HabitIntensityModal({
                             key={delta}
                             type="button"
                             onMouseDown={(e) => e.preventDefault()}
-                            onClick={() =>
+                            onClick={() => {
+                              setBwDirty(true);
                               setBwInput((v) =>
                                 String(
                                   Math.max(
@@ -1516,8 +1533,8 @@ export default function HabitIntensityModal({
                                     Number((Number(v || 75) + delta).toFixed(1))
                                   )
                                 )
-                              )
-                            }
+                              );
+                            }}
                             className="h-8 px-2.5 shrink-0 rounded-lg bg-slate-100 dark:bg-neutral-800 text-xs font-bold text-slate-600 dark:text-neutral-300 active:scale-90 transition-all"
                           >
                             {delta}
@@ -1540,7 +1557,10 @@ export default function HabitIntensityModal({
                                 setEditingBw(false);
                               }
                             }}
-                            onChange={(e) => setBwInput(e.target.value)}
+                            onChange={(e) => {
+                              setBwDirty(true);
+                              setBwInput(e.target.value);
+                            }}
                             className="flex-1 min-w-[48px] h-8 text-center bg-transparent text-sm font-bold text-slate-900 dark:text-white tabular-nums focus:outline-none"
                           />
                         ) : (
@@ -1564,35 +1584,18 @@ export default function HabitIntensityModal({
                             key={delta}
                             type="button"
                             onMouseDown={(e) => e.preventDefault()}
-                            onClick={() =>
+                            onClick={() => {
+                              setBwDirty(true);
                               setBwInput((v) =>
                                 String(Number((Number(v || 75) + delta).toFixed(1)))
-                              )
-                            }
+                              );
+                            }}
                             className={`h-8 px-2.5 shrink-0 rounded-lg text-xs font-bold active:scale-90 transition-all ${accentUi.plusBtn}`}
                           >
                             +{delta}
                           </button>
                         ))}
                       </div>
-
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const val = Number(String(bwInput).replace(",", "."));
-                          if (!val || Number.isNaN(val) || val <= 0) {
-                            toast.error("Bitte gültiges Gewicht eingeben");
-                            return;
-                          }
-                          logBodyWeight(val, targetISO);
-                          toast.success(`Gewicht gespeichert: ${val.toFixed(1)} kg`);
-                          setEditingBw(false);
-                          setShowBodyWeight(false);
-                        }}
-                        className={`w-full py-2.5 rounded-xl text-xs font-semibold active:scale-[0.98] transition-transform ${accentUi.addSetBtn}`}
-                      >
-                        Gewicht speichern
-                      </button>
                     </div>
                   </div>
                 )}

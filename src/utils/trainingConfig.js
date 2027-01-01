@@ -11,7 +11,6 @@ export const FREE_EXERCISES = [
   "Plank",
   "Box Jumps",
   "Kettlebell Swings",
-  "Wadenheben",
 ];
 
 export const TRAINING_DISCIPLINES = {

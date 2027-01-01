@@ -25,15 +25,12 @@ import {
   ModalFooter,
 } from "@nextui-org/react";
 import * as Icons from "lucide-react";
-import { Flame, Trash2, Pencil, Plus, Target, MoreVertical, Check, Trophy } from "lucide-react";
+import { Flame, Trash2, Plus, Target, MoreVertical, Check, Trophy, ChevronRight } from "lucide-react";
 import { addDays, toISO, weekIsoList } from "@/utils/habitUtils";
 import { computeChallengeProgress } from "@/utils/challengeUtils";
 import {
   FREE_EXERCISES,
   getDisciplineMeta,
-  formatPace,
-  formatSwimPace,
-  formatExerciseSummary,
   inferDiscipline,
 } from "@/utils/trainingConfig";
 import { getNextSplitDay } from "@/utils/gymSplits";
@@ -683,12 +680,6 @@ export default function HomePage() {
               {daySessions.map((s) => {
                 const meta = getDisciplineMeta(s.discipline);
                 const DIcon = Icons[meta.icon] || Icons.Dumbbell;
-                const pace =
-                  s.discipline === "running"
-                    ? formatPace(s.distance, s.duration)
-                    : s.discipline === "swimming"
-                    ? formatSwimPace(s.distance, s.duration)
-                    : null;
                 const earlierForSession = (sessions || []).filter(
                   (x) =>
                     String(x.id) !== String(s.id) &&
@@ -699,16 +690,40 @@ export default function HomePage() {
                   ? detectSessionPRs(s, earlierForSession)
                   : [];
 
+                const summaryParts = [];
+                if (s.duration > 0) summaryParts.push(`${s.duration} min`);
+                if (s.distance > 0) {
+                  summaryParts.push(`${s.distance} ${s.discipline === "running" ? "km" : "m"}`);
+                }
+                if (Array.isArray(s.exercises) && s.exercises.length > 0) {
+                  summaryParts.push(
+                    `${s.exercises.length} ${s.exercises.length === 1 ? "Übung" : "Übungen"}`
+                  );
+                }
+
                 return (
                   <div
                     key={s.id}
-                    className={`rounded-2xl p-3.5 backdrop-blur-xl border shadow-lg transition-all flex items-center justify-between gap-3 ${
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => {
+                      setEditSession(s);
+                      setShowQuickLog(true);
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        setEditSession(s);
+                        setShowQuickLog(true);
+                      }
+                    }}
+                    className={`rounded-2xl p-3.5 backdrop-blur-xl border shadow-lg transition-all flex items-center justify-between gap-3 cursor-pointer active:scale-[0.99] ${
                       sessionPRs.length > 0
-                        ? "bg-amber-50/70 dark:bg-amber-950/20 border-amber-400/50 shadow-amber-500/10"
-                        : "bg-white/65 dark:bg-neutral-900/55 border-white/60 dark:border-white/10 shadow-slate-900/5 dark:shadow-black/25"
+                        ? "bg-amber-50/70 dark:bg-amber-950/20 border-amber-400/50 shadow-amber-500/10 hover:bg-amber-50/90 dark:hover:bg-amber-950/30"
+                        : "bg-white/65 dark:bg-neutral-900/55 border-white/60 dark:border-white/10 shadow-slate-900/5 dark:shadow-black/25 hover:bg-white/80 dark:hover:bg-neutral-900/75"
                     }`}
                   >
-                    <div className="flex items-start gap-3 min-w-0">
+                    <div className="flex items-center gap-3 min-w-0">
                       <div className={`p-2 rounded-xl border shrink-0 ${meta.badgeClass}`}>
                         <DIcon size={16} />
                       </div>
@@ -718,13 +733,8 @@ export default function HomePage() {
                             {s.habit_name || meta.label}
                           </span>
                           {s.focus && (
-                            <span className="text-[11px] text-slate-500 dark:text-neutral-400">
+                            <span className="text-[11px] text-slate-500 dark:text-neutral-400 truncate">
                               · {s.focus}
-                            </span>
-                          )}
-                          {s.discipline === "running" && s.environment && (
-                            <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-md bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
-                              {s.environment === "treadmill" ? "Laufband" : "Outdoor"}
                             </span>
                           )}
                           {sessionPRs.length > 0 && (
@@ -733,59 +743,18 @@ export default function HomePage() {
                             </span>
                           )}
                         </div>
-                        <div className="text-xs text-slate-500 dark:text-neutral-400 flex items-center gap-2 flex-wrap mt-0.5">
-                          {s.startedAt && s.endedAt && (
-                            <span>
-                              {new Date(s.startedAt).toLocaleTimeString("de-DE", {
-                                hour: "2-digit",
-                                minute: "2-digit",
-                              })}
-                              –
-                              {new Date(s.endedAt).toLocaleTimeString("de-DE", {
-                                hour: "2-digit",
-                                minute: "2-digit",
-                              })}
-                              {" · "}
-                            </span>
-                          )}
-                          {s.duration > 0 && <span>{s.duration} min</span>}
-                          {s.distance > 0 && (
-                            <span>
-                              · {s.distance}
-                              {s.discipline === "running" ? " km" : " m"}
-                            </span>
-                          )}
-                          {pace && <span>({pace})</span>}
-                          {s.intensity > 0 && <span>· RPE {s.intensity}/10</span>}
-                        </div>
-                        {Array.isArray(s.exercises) && s.exercises.length > 0 && (
-                          <div className="flex flex-wrap gap-1.5 mt-1.5">
-                            {s.exercises.map((ex, i) => (
-                              <span
-                                key={`${ex.name}-${i}`}
-                                className="text-[11px] px-2 py-0.5 rounded-md bg-slate-100 dark:bg-neutral-800 text-slate-700 dark:text-neutral-300"
-                              >
-                                {ex.name} {formatExerciseSummary(ex)}
-                              </span>
-                            ))}
+                        {summaryParts.length > 0 && (
+                          <div className="text-xs text-slate-500 dark:text-neutral-400 truncate mt-0.5">
+                            {summaryParts.join(" · ")}
                           </div>
                         )}
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-0.5 shrink-0">
-                      <Button
-                        isIconOnly
-                        size="sm"
-                        variant="light"
-                        aria-label="Einheit bearbeiten"
-                        onPress={() => {
-                          setEditSession(s);
-                          setShowQuickLog(true);
-                        }}
-                      >
-                        <Pencil size={14} className="text-slate-400" />
-                      </Button>
+                    <div
+                      className="flex items-center gap-1 shrink-0"
+                      onClick={(e) => e.stopPropagation()}
+                    >
                       <Button
                         isIconOnly
                         size="sm"
@@ -805,6 +774,10 @@ export default function HomePage() {
                       >
                         <Trash2 size={14} />
                       </Button>
+                      <ChevronRight
+                        size={15}
+                        className="text-slate-400/70 pointer-events-none"
+                      />
                     </div>
                   </div>
                 );

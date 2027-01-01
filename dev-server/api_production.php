@@ -94,6 +94,240 @@ parse_str($qs, $query);
 $type = $query['type'] ?? $_GET['type'] ?? $_REQUEST['type'] ?? null;
 
 // =======================================================
+// 🏋️ RELATIONALER ÜBUNGS-KATALOG & SESSION-EXERCISES
+// =======================================================
+function ensureExerciseRelationalTables($conn) {
+  static $done = false;
+  if ($done) return;
+  $done = true;
+
+  $conn->query("CREATE TABLE IF NOT EXISTS exercises (
+    id INT(11) NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    user_id INT(11) NOT NULL DEFAULT 0,
+    name VARCHAR(150) NOT NULL,
+    discipline VARCHAR(30) NOT NULL DEFAULT 'gym',
+    category VARCHAR(100) DEFAULT NULL,
+    is_custom TINYINT(1) NOT NULL DEFAULT 0,
+    created_at TIMESTAMP NULL DEFAULT current_timestamp(),
+    UNIQUE KEY uniq_ex_user_disc_name (user_id, discipline, name),
+    KEY idx_ex_disc (discipline)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci");
+
+  $conn->query("CREATE TABLE IF NOT EXISTS session_exercises (
+    id INT(11) NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    session_id INT(11) NOT NULL,
+    user_id INT(11) NOT NULL,
+    date DATE NOT NULL,
+    discipline VARCHAR(30) NOT NULL DEFAULT 'gym',
+    focus VARCHAR(100) DEFAULT NULL,
+    exercise_id INT(11) DEFAULT NULL,
+    exercise_name VARCHAR(150) NOT NULL,
+    exercise_order SMALLINT(6) NOT NULL DEFAULT 1,
+    set_number SMALLINT(6) NOT NULL DEFAULT 1,
+    reps INT(11) DEFAULT NULL,
+    weight_kg DECIMAL(7,2) DEFAULT NULL,
+    volume_kg DECIMAL(10,2) DEFAULT NULL,
+    duration_sec INT(11) DEFAULT NULL,
+    notes VARCHAR(255) DEFAULT NULL,
+    created_at TIMESTAMP NULL DEFAULT current_timestamp(),
+    KEY idx_se_session (session_id),
+    KEY idx_se_user_date (user_id, date),
+    KEY idx_se_exercise (exercise_name),
+    CONSTRAINT fk_se_session FOREIGN KEY (session_id) REFERENCES habit_sessions (id) ON DELETE CASCADE,
+    CONSTRAINT fk_se_exercise FOREIGN KEY (exercise_id) REFERENCES exercises (id) ON DELETE SET NULL
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci");
+
+  $cntRes = $conn->query("SELECT COUNT(*) AS cnt FROM exercises WHERE user_id = 0");
+  $cntRow = $cntRes ? $cntRes->fetch_assoc() : null;
+  if (!$cntRow || intval($cntRow["cnt"]) === 0) {
+    $seed = [
+      ['Bankdrücken', 'gym', 'Brust & Rücken'],
+      ['Schrägbankdrücken', 'gym', 'Brust & Rücken'],
+      ['Brustpresse (Decline)', 'gym', 'Brust & Rücken'],
+      ['Kurzhantel-Drücken', 'gym', 'Brust'],
+      ['Butterfly', 'gym', 'Brust & Rücken'],
+      ['Dips', 'gym', 'Push / Arme'],
+      ['Klimmzüge', 'gym', 'Brust & Rücken'],
+      ['Latzug', 'gym', 'Brust & Rücken'],
+      ['Latzugmaschine', 'gym', 'Brust & Rücken'],
+      ['Langhantel-Rudern', 'gym', 'Brust & Rücken'],
+      ['Kabelrudern', 'gym', 'Brust & Rücken'],
+      ['Rudermaschine', 'gym', 'Brust & Rücken'],
+      ['Oberer Rücken Maschine', 'gym', 'Brust & Rücken'],
+      ['Kreuzheben', 'gym', 'Rücken'],
+      ['Face Pulls', 'gym', 'Pull'],
+      ['Schulterdrücken', 'gym', 'Schultern & Arme'],
+      ['Schulterdrücken Maschine', 'gym', 'Schultern & Arme'],
+      ['Arnold Press', 'gym', 'Schultern'],
+      ['Seitheben', 'gym', 'Schultern & Arme'],
+      ['Seitheben Kabelzug', 'gym', 'Schultern & Arme'],
+      ['Frontheben', 'gym', 'Schultern'],
+      ['Reverse Flys', 'gym', 'Schultern & Arme'],
+      ['Bizeps-Curls', 'gym', 'Schultern & Arme'],
+      ['Bizeps Langhantel', 'gym', 'Schultern & Arme'],
+      ['Langhantel-Curls', 'gym', 'Arme'],
+      ['Bizeps Kabelzug', 'gym', 'Schultern & Arme'],
+      ['Hammer-Curls', 'gym', 'Schultern & Arme'],
+      ['Preacher Curls', 'gym', 'Arme'],
+      ['French Press', 'gym', 'Schultern & Arme'],
+      ['Trizepsdrücken Kabel', 'gym', 'Schultern & Arme'],
+      ['Kniebeugen', 'gym', 'Beine'],
+      ['Beinpresse', 'gym', 'Beine'],
+      ['Rumänisches Kreuzheben', 'gym', 'Beine'],
+      ['Beinstrecker', 'gym', 'Beine'],
+      ['Beinbeuger sitzend', 'gym', 'Beine'],
+      ['Beinbeuger liegend', 'gym', 'Beine'],
+      ['Abduktoren Maschine', 'gym', 'Beine'],
+      ['Adduktoren Maschine', 'gym', 'Beine'],
+      ['Wadenheben sitzend', 'gym', 'Beine'],
+      ['Wadenheben liegend', 'gym', 'Beine'],
+      ['Ausfallschritte', 'gym', 'Beine'],
+      ['Bauchpresse', 'gym', 'Unterkörper'],
+      ['Plank', 'gym', 'Core & Bauch'],
+      ['Beinheben hängend', 'gym', 'Core & Bauch'],
+      ['Crunches Kabel', 'gym', 'Core & Bauch'],
+      ['Russian Twist', 'gym', 'Core & Bauch'],
+      ['Ab-Wheel', 'gym', 'Core & Bauch'],
+      ['Liegestütze', 'free', 'Freies Training'],
+      ['Navy Seal Liegestütze', 'free', 'Freies Training'],
+      ['Klimmzüge', 'free', 'Freies Training'],
+      ['Dips', 'free', 'Freies Training'],
+      ['Kniebeugen', 'free', 'Freies Training'],
+      ['Burpees', 'free', 'Freies Training'],
+      ['Sit-Ups', 'free', 'Freies Training'],
+      ['Plank', 'free', 'Freies Training'],
+      ['Box Jumps', 'free', 'Freies Training'],
+      ['Kettlebell Swings', 'free', 'Freies Training'],
+    ];
+    $sStmt = $conn->prepare("INSERT IGNORE INTO exercises (user_id, name, discipline, category, is_custom) VALUES (0, ?, ?, ?, 0)");
+    if ($sStmt) {
+      foreach ($seed as $item) {
+        $sStmt->bind_param("sss", $item[0], $item[1], $item[2]);
+        $sStmt->execute();
+      }
+      $sStmt->close();
+    }
+  }
+}
+
+function resolveExerciseId($conn, $userId, $discipline, $name, $category = null) {
+  $clean = trim((string)$name);
+  if ($clean === "") return null;
+  $disc = ($discipline === "free") ? "free" : "gym";
+
+  $stmt = $conn->prepare("SELECT id FROM exercises WHERE name = ? AND discipline = ? AND user_id IN (0, ?) ORDER BY user_id DESC LIMIT 1");
+  if ($stmt) {
+    $stmt->bind_param("ssi", $clean, $disc, $userId);
+    $stmt->execute();
+    $row = $stmt->get_result()->fetch_assoc();
+    $stmt->close();
+    if ($row) return intval($row["id"]);
+  }
+
+  $ins = $conn->prepare("INSERT IGNORE INTO exercises (user_id, name, discipline, category, is_custom) VALUES (?, ?, ?, ?, 1)");
+  if ($ins) {
+    $cat = $category ?: ($disc === "free" ? "Freies Training" : "Eigene");
+    $ins->bind_param("isss", $userId, $clean, $disc, $cat);
+    $ins->execute();
+    $newId = $ins->insert_id;
+    $ins->close();
+    if ($newId > 0) return intval($newId);
+  }
+
+  $retry = $conn->prepare("SELECT id FROM exercises WHERE name = ? AND discipline = ? AND user_id = ? LIMIT 1");
+  if ($retry) {
+    $retry->bind_param("ssi", $clean, $disc, $userId);
+    $retry->execute();
+    $rRow = $retry->get_result()->fetch_assoc();
+    $retry->close();
+    if ($rRow) return intval($rRow["id"]);
+  }
+  return null;
+}
+
+function syncSessionExercises($conn, $sessionId, $userId, $date, $discipline, $focus, $exercisesArr) {
+  if ($sessionId <= 0) return;
+  $del = $conn->prepare("DELETE FROM session_exercises WHERE session_id = ?");
+  if ($del) {
+    $del->bind_param("i", $sessionId);
+    $del->execute();
+    $del->close();
+  }
+  if (!is_array($exercisesArr) || count($exercisesArr) === 0) return;
+
+  $ins = $conn->prepare("
+    INSERT INTO session_exercises
+      (session_id, user_id, date, discipline, focus, exercise_id, exercise_name, exercise_order, set_number, reps, weight_kg, volume_kg, duration_sec, notes)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  ");
+  if (!$ins) return;
+
+  $order = 0;
+  foreach ($exercisesArr as $ex) {
+    if (!is_array($ex)) continue;
+    $exName = trim((string)($ex["name"] ?? ""));
+    if ($exName === "") continue;
+    $order++;
+    $exId = resolveExerciseId($conn, $userId, $discipline, $exName, $focus);
+    $exNotes = isset($ex["notes"]) && $ex["notes"] !== "" ? substr((string)$ex["notes"], 0, 255) : null;
+
+    $setList = (!empty($ex["setList"]) && is_array($ex["setList"])) ? $ex["setList"] : null;
+    if ($setList && count($setList) > 0) {
+      $setNum = 0;
+      foreach ($setList as $setItem) {
+        $setNum++;
+        $reps = isset($setItem["reps"]) && $setItem["reps"] !== "" && $setItem["reps"] !== null ? intval($setItem["reps"]) : null;
+        $weight = isset($setItem["weight"]) && $setItem["weight"] !== "" && $setItem["weight"] !== null ? floatval($setItem["weight"]) : null;
+        $durSec = isset($setItem["duration"]) && $setItem["duration"] !== "" && $setItem["duration"] !== null ? intval($setItem["duration"]) : null;
+        $vol = ($reps !== null && $weight !== null) ? round($reps * $weight, 2) : null;
+        $ins->bind_param("iisssisiiiddis", $sessionId, $userId, $date, $discipline, $focus, $exId, $exName, $order, $setNum, $reps, $weight, $vol, $durSec, $exNotes);
+        $ins->execute();
+      }
+    } else {
+      $setsCount = max(1, intval($ex["sets"] ?? 1));
+      $reps = isset($ex["reps"]) && $ex["reps"] !== "" && $ex["reps"] !== null ? intval($ex["reps"]) : null;
+      $weight = isset($ex["weight"]) && $ex["weight"] !== "" && $ex["weight"] !== null ? floatval($ex["weight"]) : null;
+      $durSec = isset($ex["duration"]) && $ex["duration"] !== "" && $ex["duration"] !== null ? intval($ex["duration"]) : null;
+      $vol = ($reps !== null && $weight !== null) ? round($reps * $weight, 2) : null;
+      for ($s = 1; $s <= $setsCount; $s++) {
+        $ins->bind_param("iisssisiiiddis", $sessionId, $userId, $date, $discipline, $focus, $exId, $exName, $order, $s, $reps, $weight, $vol, $durSec, $exNotes);
+        $ins->execute();
+      }
+    }
+  }
+  $ins->close();
+}
+
+function backfillSessionExercises($conn, $userId) {
+  $q = $conn->prepare("
+    SELECT hs.id, hs.date, hs.discipline, hs.focus, hs.exercises
+    FROM habit_sessions hs
+    WHERE hs.user_id = ?
+      AND hs.exercises IS NOT NULL
+      AND hs.exercises != ''
+      AND hs.exercises != '[]'
+      AND NOT EXISTS (SELECT 1 FROM session_exercises se WHERE se.session_id = hs.id)
+    LIMIT 200
+  ");
+  if (!$q) return;
+  $q->bind_param("i", $userId);
+  $q->execute();
+  $res = $q->get_result();
+  $pending = [];
+  while ($row = $res->fetch_assoc()) {
+    $pending[] = $row;
+  }
+  $q->close();
+
+  foreach ($pending as $row) {
+    $arr = json_decode($row["exercises"], true);
+    if (is_array($arr) && count($arr) > 0) {
+      syncSessionExercises($conn, intval($row["id"]), $userId, $row["date"], $row["discipline"] ?: "gym", $row["focus"] ?: "", $arr);
+    }
+  }
+}
+
+// =======================================================
 // 🟧 WORKOUT SESSIONS (type=habit_session)
 // Unterstützt Gym Splits, Laufen, Schwimmen, Dehnen & Freies Training
 // =======================================================
@@ -102,8 +336,10 @@ if ($type === 'habit_session') {
   if ($colRes && $colRes->num_rows === 0) {
     $conn->query("ALTER TABLE habit_sessions ADD COLUMN environment VARCHAR(20) DEFAULT NULL AFTER focus");
   }
+  ensureExerciseRelationalTables($conn);
   switch ($method) {
     case 'GET':
+      backfillSessionExercises($conn, $userId);
       $habitId = intval($query["habit_id"] ?? 0);
       if ($habitId > 0) {
         $stmt = $conn->prepare("SELECT * FROM habit_sessions WHERE user_id = ? AND habit_id = ? ORDER BY date DESC, id DESC");
@@ -154,6 +390,7 @@ if ($type === 'habit_session') {
         $stmt->bind_param("sssssidsssii", $discipline, $habitName, $focus, $environment, $intensity, $duration, $distance, $notes, $exercises, $date, $id, $userId);
         $stmt->execute();
         $stmt->close();
+        syncSessionExercises($conn, $id, $userId, $date, $discipline, $focus, $input["exercises"] ?? []);
         echo json_encode(["ok" => true, "id" => $id]);
         exit;
       }
@@ -192,6 +429,8 @@ if ($type === 'habit_session') {
       $stmt->execute();
       $newId = $conn->insert_id;
       $stmt->close();
+
+      syncSessionExercises($conn, $newId, $userId, $date, $discipline, $focus, $input["exercises"] ?? []);
 
       echo json_encode(["ok" => true, "id" => $newId, "completion_id" => $completionId]);
       exit;
@@ -479,6 +718,19 @@ if ($type === 'exercise_prefs') {
       $stmt->bind_param("is", $userId, $json);
       $stmt->execute();
       $stmt->close();
+      ensureExerciseRelationalTables($conn);
+      if (!empty($decoded["custom"]) && is_array($decoded["custom"])) {
+        foreach (["gym", "free"] as $disc) {
+          if (!empty($decoded["custom"][$disc]) && is_array($decoded["custom"][$disc])) {
+            foreach ($decoded["custom"][$disc] as $exName) {
+              $cleanName = trim((string)$exName);
+              if ($cleanName !== "") {
+                resolveExerciseId($conn, $userId, $disc, $cleanName, "Eigene");
+              }
+            }
+          }
+        }
+      }
       echo json_encode(["ok" => true]);
       exit;
   }

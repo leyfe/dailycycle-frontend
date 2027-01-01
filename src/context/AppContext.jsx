@@ -312,6 +312,19 @@ export function AppProvider({ children }) {
     lsGet("dailycycle.testDays", [])
   );
 
+  const hasTestDayForSplitInMonth = (isoDate, splitDay) => {
+    if (!isoDate || !splitDay) return false;
+    const monthPrefix = String(isoDate).slice(0, 7);
+    const targetSplit = String(splitDay).trim().toLowerCase();
+    return (testDays || []).some(
+      (t) =>
+        String(t.date || "").startsWith(monthPrefix) &&
+        String(t.splitDay || t.split_day || "")
+          .trim()
+          .toLowerCase() === targetSplit
+    );
+  };
+
   // Body weight entries: [{ date: "YYYY-MM-DD", weight: number }, ...]
   const [bodyWeights, setBodyWeights] = useState(() =>
     lsGet("dailycycle.bodyWeights", [])
@@ -1491,6 +1504,7 @@ export function AppProvider({ children }) {
         deleteTestDay,
         plannedTestWeeks,
         isDateInTestWeek,
+        hasTestDayForSplitInMonth,
         togglePlannedTestWeek,
         bodyWeights,
         logBodyWeight,

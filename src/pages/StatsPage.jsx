@@ -1130,6 +1130,189 @@ export default function StatsPage() {
     };
   }, [kpis, filteredSessions, weeksInRange, gymConfig]);
 
+  const streakBreakdown = useMemo(() => {
+    const getMonday = (d) => {
+      const copy = new Date(d);
+      copy.setDate(copy.getDate() - ((copy.getDay() + 6) % 7));
+      copy.setHours(0, 0, 0, 0);
+      return copy;
+    };
+
+    const formatLastDate = (iso) => {
+      if (!iso) return "Noch nie";
+      if (iso === todayISO) return "Heute";
+      const d = new Date(`${iso}T00:00:00`);
+      if (Number.isNaN(d.getTime())) return iso;
+      const diff = Math.round((today.getTime() - d.getTime()) / 86400000);
+      if (diff === 1) return "Gestern";
+      if (diff > 1 && diff < 14) return `vor ${diff} T.`;
+      return `${d.getDate()}.${d.getMonth() + 1}.`;
+    };
+
+    const activeDatesSet = new Set();
+    for (const s of sessions || []) {
+      if (s?.date) activeDatesSet.add(s.date);
+    }
+    for (const hMap of Object.values(completions || {})) {
+      for (const [iso, val] of Object.entries(hMap || {})) {
+        if (Number(val) > 0) activeDatesSet.add(iso);
+      }
+    }
+
+    const sortedDates = Array.from(activeDatesSet).sort();
+    let bestDays = 0;
+    let curDays = 0;
+    let prevDateObj = null;
+    for (const iso of sortedDates) {
+      const d = new Date(`${iso}T00:00:00`);
+      if (Number.isNaN(d.getTime())) continue;
+      if (prevDateObj && Math.round((d - prevDateObj) / 86400000) === 1) {
+        curDays += 1;
+      } else {
+        curDays = 1;
+      }
+      if (curDays > bestDays) bestDays = curDays;
+      prevDateObj = d;
+    }
+
+    const activeWeeksSet = new Set();
+    for (const iso of sortedDates) {
+      const d = new Date(`${iso}T00:00:00`);
+      if (!Number.isNaN(d.getTime())) activeWeeksSet.add(toISO(getMonday(d)));
+    }
+    const sortedWeeks = Array.from(activeWeeksSet).sort();
+    let bestWeeks = 0;
+    let curWeeks = 0;
+    let prevWeekObj = null;
+    for (const wIso of sortedWeeks) {
+      const d = new Date(`${wIso}T00:00:00`);
+      if (prevWeekObj && Math.round((d - prevWeekObj) / 86400000) === 7) {
+        curWeeks += 1;
+      } else {
+        curWeeks = 1;
+      }
+      if (curWeeks > bestWeeks) bestWeeks = curWeeks;
+      prevWeekObj = d;
+    }
+
+    const byWeek = new Map();
+    for (const s of sessions || []) {
+      if (!s?.date) continue;
+      const d = new Date(`${s.date}T00:00:00`);
+      if (Number.isNaN(d.getTime())) continue;
+      const wIso = toISO(getMonday(d));
+      if (!byWeek.has(wIso)) byWeek.set(wIso, []);
+      byWeek.get(wIso).push(s);
+    }
+
+    const allSessionWeeks = Array.from(byWeek.keys()).sort();
+    const computeBestWeekStreak = (predicate) => {
+      let best = 0;
+      let run = 0;
+      let prevW = null;
+      for (const wIso of allSessionWeeks) {
+        const d = new Date(`${wIso}T00:00:00`);
+        const ok = predicate(byWeek.get(wIso) || [], wIso);
+        if (ok) {
+          if (prevW && Math.round((d - prevW) / 86400000) === 7) {
+            run += 1;
+          } else {
+            run = 1;
+          }
+          if (run > best) best = run;
+          prevW = d;
+        } else {
+          run = 0;
+          prevW = null;
+        }
+      }
+      return best;
+    };
+
+    const currentWeekISO = toISO(getMonday(today));
+    const currentWeekList = byWeek.get(currentWeekISO) || [];
+
+    const activeSplit = GYM_SPLITS[gymConfig?.split] || GYM_SPLITS.ppl;
+    const gymTarget = Number(gymConfig?.daysPerWeek || 4);
+    const gymThisWeek = currentWeekList.filter((s) => s.discipline === "gym");
+    const gymGoalDoneThisWeek = gymThisWeek.length >= gymTarget;
+    const bestGymGoalWeeks = Math.max(
+      detailedStreaks?.gymGoalWeeks || 0,
+      computeBestWeekStreak((list) => {
+        const g = list.filter((s) => s.discipline === "gym");
+        return g.length >= gymTarget;
+      })
+    );
+
+    const splitDays = activeSplit.days.map((dayName) => {
+      const matching = (sessions || []).filter(
+        (s) => s.discipline === "gym" && s.focus === dayName
+      );
+      const lastIso = matching.reduce(
+        (max, s) => (s.date && (!max || s.date > max) ? s.date : max),
+        null
+      );
+      const current = detailedStreaks?.splitDays?.[dayName] || 0;
+      const best = Math.max(
+        current,
+        computeBestWeekStreak((list) =>
+          list.some((s) => s.discipline === "gym" && s.focus === dayName)
+        )
+      );
+      const doneThisWeek = currentWeekList.some(
+        (s) => s.discipline === "gym" && s.focus === dayName
+      );
+      return {
+        name: dayName,
+        current,
+        best,
+        count: matching.length,
+        lastDate: formatLastDate(lastIso),
+        doneThisWeek,
+      };
+    });
+
+    const disciplines = DISCIPLINE_LIST.map((d) => {
+      const matching = (sessions || []).filter((s) => s.discipline === d.key);
+      const lastIso = matching.reduce(
+        (max, s) => (s.date && (!max || s.date > max) ? s.date : max),
+        null
+      );
+      const current = detailedStreaks?.disciplines?.[d.key] || 0;
+      const best = Math.max(
+        current,
+        computeBestWeekStreak((list) => list.some((s) => s.discipline === d.key))
+      );
+      const thisWeekCount = currentWeekList.filter(
+        (s) => s.discipline === d.key
+      ).length;
+      return {
+        ...d,
+        current,
+        best,
+        count: matching.length,
+        lastDate: formatLastDate(lastIso),
+        thisWeekCount,
+        doneThisWeek: thisWeekCount > 0,
+      };
+    });
+
+    return {
+      bestDays: Math.max(bestDays, trainingStreak.days || 0),
+      bestWeeks: Math.max(bestWeeks, trainingStreak.weeks || 0),
+      splitLabel: activeSplit.label,
+      gymGoal: {
+        current: detailedStreaks?.gymGoalWeeks || 0,
+        best: bestGymGoalWeeks,
+        target: gymTarget,
+        thisWeekCount: gymThisWeek.length,
+        doneThisWeek: gymGoalDoneThisWeek,
+      },
+      splitDays,
+      disciplines,
+    };
+  }, [sessions, completions, trainingStreak, detailedStreaks, gymConfig, today, todayISO]);
+
   const distribution = useMemo(() => {
     const total = filteredSessions.length;
     if (total === 0) return [];
@@ -2937,6 +3120,9 @@ export default function StatsPage() {
                         <div className="text-xl font-extrabold text-slate-900 dark:text-white tabular-nums mt-0.5">
                           {trainingStreak.weeks} Wo.
                         </div>
+                        <div className="text-[10px] text-slate-500 dark:text-neutral-400 mt-0.5">
+                          Rekord: {streakBreakdown.bestWeeks} Wo.
+                        </div>
                       </div>
                       <div className="p-3 rounded-2xl bg-slate-100/80 dark:bg-neutral-800/60 border border-slate-200/70 dark:border-neutral-800">
                         <div className="text-[11px] font-semibold text-slate-500 dark:text-neutral-400">
@@ -2945,41 +3131,126 @@ export default function StatsPage() {
                         <div className="text-xl font-extrabold text-slate-900 dark:text-white tabular-nums mt-0.5">
                           {trainingStreak.days} Tage
                         </div>
+                        <div className="text-[10px] text-slate-500 dark:text-neutral-400 mt-0.5">
+                          Rekord: {streakBreakdown.bestDays} Tage
+                        </div>
                       </div>
                     </div>
 
-                    {(detailedStreaks?.gymGoalWeeks > 0 ||
-                      Object.keys(detailedStreaks?.disciplines || {}).length > 0) && (
-                      <div className="p-3.5 rounded-2xl bg-slate-100/80 dark:bg-neutral-800/60 border border-slate-200/70 dark:border-neutral-800 space-y-2 text-xs">
-                        {detailedStreaks?.gymGoalWeeks > 0 && (
-                          <div className="flex items-center justify-between">
-                            <span className="text-slate-600 dark:text-neutral-300">
-                              Gym Wochenziel-Streak
-                            </span>
-                            <span className="font-bold text-slate-900 dark:text-white tabular-nums">
-                              {detailedStreaks.gymGoalWeeks} Wo.
-                            </span>
+                    {/* Gym & Split-Tage */}
+                    <div className="p-3.5 rounded-2xl bg-slate-100/80 dark:bg-neutral-800/60 border border-slate-200/70 dark:border-neutral-800 space-y-2.5 text-xs">
+                      <div className="flex items-center justify-between">
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-violet-600 dark:text-violet-400">
+                          Gym · {streakBreakdown.splitLabel}
+                        </span>
+                        <span className="text-[10px] text-slate-500 dark:text-neutral-400">
+                          {streakBreakdown.gymGoal.thisWeekCount}/{streakBreakdown.gymGoal.target} diese Wo.
+                        </span>
+                      </div>
+
+                      <div className="flex items-center justify-between py-1 border-b border-slate-200/70 dark:border-neutral-700/60">
+                        <div>
+                          <div className="font-semibold text-slate-800 dark:text-neutral-100">
+                            Wochenziel ({streakBreakdown.gymGoal.target}× / Wo.)
                           </div>
-                        )}
-                        {DISCIPLINE_LIST.map((d) => {
-                          const w = detailedStreaks?.disciplines?.[d.key] || 0;
-                          if (w <= 0) return null;
+                          <div className="text-[10px] text-slate-500 dark:text-neutral-400">
+                            Rekord: {streakBreakdown.gymGoal.best} Wo.
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          {streakBreakdown.gymGoal.doneThisWeek && (
+                            <span className="inline-flex items-center gap-0.5 text-[10px] font-semibold px-1.5 py-0.5 rounded-md bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
+                              <Check size={10} /> Diese Wo.
+                            </span>
+                          )}
+                          <span className="font-bold text-slate-900 dark:text-white tabular-nums">
+                            {streakBreakdown.gymGoal.current} Wo.
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="space-y-2">
+                        {streakBreakdown.splitDays.map((sd) => (
+                          <div
+                            key={sd.name}
+                            className="flex items-center justify-between gap-2"
+                          >
+                            <div className="min-w-0">
+                              <div className="font-medium text-slate-700 dark:text-neutral-200 truncate">
+                                {sd.name}
+                              </div>
+                              <div className="text-[10px] text-slate-500 dark:text-neutral-400">
+                                {sd.count}× gesamt · Zuletzt: {sd.lastDate} · Rekord: {sd.best} Wo.
+                              </div>
+                            </div>
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              {sd.doneThisWeek ? (
+                                <span className="inline-flex items-center gap-0.5 text-[10px] font-semibold px-1.5 py-0.5 rounded-md bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
+                                  <Check size={10} />
+                                </span>
+                              ) : null}
+                              <span
+                                className={`font-bold tabular-nums ${
+                                  sd.current > 0
+                                    ? "text-violet-600 dark:text-violet-300"
+                                    : "text-slate-400 dark:text-neutral-500"
+                                }`}
+                              >
+                                {sd.current} Wo.
+                              </span>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+
+                    {/* Disziplinen (Laufen, Freies Training, Schwimmen, Dehnen, Gym) */}
+                    <div className="p-3.5 rounded-2xl bg-slate-100/80 dark:bg-neutral-800/60 border border-slate-200/70 dark:border-neutral-800 space-y-2.5 text-xs">
+                      <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-neutral-400">
+                        Disziplinen (Wochen-Streaks)
+                      </div>
+                      <div className="space-y-2">
+                        {streakBreakdown.disciplines.map((d) => {
+                          const DIcon = Icons[d.icon] || Icons.Dumbbell;
                           return (
                             <div
                               key={d.key}
-                              className="flex items-center justify-between"
+                              className="flex items-center justify-between gap-2"
                             >
-                              <span className="text-slate-600 dark:text-neutral-300">
-                                {d.label}
-                              </span>
-                              <span className="font-bold text-slate-900 dark:text-white tabular-nums">
-                                {w} Wo.
-                              </span>
+                              <div className="flex items-center gap-2.5 min-w-0">
+                                <div className={`p-1.5 rounded-lg border shrink-0 ${d.badgeClass}`}>
+                                  <DIcon size={13} />
+                                </div>
+                                <div className="min-w-0">
+                                  <div className="font-medium text-slate-800 dark:text-neutral-100 truncate">
+                                    {d.label}
+                                  </div>
+                                  <div className="text-[10px] text-slate-500 dark:text-neutral-400">
+                                    {d.count}× gesamt · Zuletzt: {d.lastDate} · Rekord: {d.best} Wo.
+                                  </div>
+                                </div>
+                              </div>
+                              <div className="flex items-center gap-1.5 shrink-0">
+                                {d.doneThisWeek && (
+                                  <span className="inline-flex items-center gap-0.5 text-[10px] font-semibold px-1.5 py-0.5 rounded-md bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
+                                    <Check size={10} /> {d.thisWeekCount}×
+                                  </span>
+                                )}
+                                <span
+                                  className={`font-bold tabular-nums ${
+                                    d.current > 0
+                                      ? "text-slate-900 dark:text-white"
+                                      : "text-slate-400 dark:text-neutral-500"
+                                  }`}
+                                >
+                                  {d.current} Wo.
+                                </span>
+                              </div>
                             </div>
                           );
                         })}
                       </div>
-                    )}
+                    </div>
                   </>
                 )}
 

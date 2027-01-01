@@ -16,6 +16,7 @@ export default function ActiveSessionBar() {
     activeSession,
     finishActiveSession,
     isDateInTestWeek,
+    hasTestDayForSplitInMonth,
     logTestDay,
     sessions,
     detectSessionPRs,
@@ -102,7 +103,13 @@ export default function ActiveSessionBar() {
           ? { ...activeSession, duration: Number(manualMinutes) }
           : null;
       const saved = await finishActiveSession(override);
-      if (isDateInTestWeek(iso)) {
+      const splitName = activeSession.focus || meta.label;
+      const shouldLogTest =
+        isDateInTestWeek(iso) ||
+        (activeSession.discipline === "gym" &&
+          activeSession.focus &&
+          !hasTestDayForSplitInMonth(iso, splitName));
+      if (shouldLogTest) {
         const testResults = exercises.map((ex) => {
           const setList = Array.isArray(ex.setList) ? ex.setList : [];
           const bestSet = setList.reduce(
