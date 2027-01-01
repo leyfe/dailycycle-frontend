@@ -71,17 +71,25 @@ export const EXERCISES_BY_DAY = {
   "Brust & Rücken": [
     "Bankdrücken",
     "Schrägbankdrücken",
+    "Brustpresse (Decline)",
     "Butterfly",
     "Klimmzüge",
     "Latzug",
+    "Latzugmaschine",
     "Langhantel-Rudern",
     "Kabelrudern",
+    "Rudermaschine",
+    "Oberer Rücken Maschine",
   ],
   "Schultern & Arme": [
     "Schulterdrücken",
+    "Schulterdrücken Maschine",
     "Seitheben",
+    "Seitheben Kabelzug",
     "Reverse Flys",
     "Bizeps-Curls",
+    "Bizeps Langhantel",
+    "Bizeps Kabelzug",
     "Hammer-Curls",
     "French Press",
     "Trizepsdrücken Kabel",
@@ -122,7 +130,11 @@ export const EXERCISES_BY_DAY = {
     "Rumänisches Kreuzheben",
     "Beinstrecker",
     "Beinbeuger",
+    "Abduktoren Maschine",
+    "Adduktoren Maschine",
     "Wadenheben",
+    "Wadenheben sitzend",
+    "Wadenheben stehend",
   ],
   Oberkörper: [
     "Bankdrücken",
@@ -181,9 +193,23 @@ export function getNextSplitDay(splitKey, sessions = []) {
       return String(a.createdAt || a.id) < String(b.createdAt || b.id) ? 1 : -1;
     });
 
-  const lastFocus = gymSessions[0]?.focus;
-  if (!lastFocus) return split.days[0];
-  const idx = split.days.indexOf(lastFocus);
-  if (idx === -1) return split.days[0];
-  return split.days[(idx + 1) % split.days.length];
+  if (gymSessions.length === 0) return split.days[0];
+
+  // Den Split-Tag empfehlen, der am längsten nicht mehr trainiert wurde
+  let bestDay = split.days[0];
+  let bestAge = -1;
+
+  for (const day of split.days) {
+    const target = day.toLowerCase();
+    const recencyIdx = gymSessions.findIndex(
+      (s) => String(s.focus || "").trim().toLowerCase() === target
+    );
+    const age = recencyIdx === -1 ? Infinity : recencyIdx;
+    if (age > bestAge) {
+      bestAge = age;
+      bestDay = day;
+    }
+  }
+
+  return bestDay;
 }

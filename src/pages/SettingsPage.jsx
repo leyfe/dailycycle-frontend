@@ -635,7 +635,7 @@ export default function SettingsPage() {
                   Schnellwahl-Chips (Top-Übungen)
                 </span>
                 <span className="inline-flex items-center justify-center gap-1 h-9 px-3.5 rounded-xl text-xs font-bold bg-gradient-to-r from-indigo-500 to-violet-600 text-white shadow-sm shadow-indigo-500/25">
-                  {(exercisePrefs?.quickLimit ?? 6) === 0
+                  {(exercisePrefs?.quickLimit ?? 6) === -1
                     ? "Alle"
                     : exercisePrefs?.quickLimit ?? 6}
                   <ChevronDown
@@ -647,14 +647,14 @@ export default function SettingsPage() {
               {showQuickLimitPicker && (
                 <div className="grid grid-cols-4 gap-1.5">
                   {[
+                    { label: "0", val: 0 },
                     { label: "1", val: 1 },
                     { label: "2", val: 2 },
                     { label: "3", val: 3 },
                     { label: "4", val: 4 },
                     { label: "6", val: 6 },
                     { label: "8", val: 8 },
-                    { label: "10", val: 10 },
-                    { label: "Alle", val: 0 },
+                    { label: "Alle", val: -1 },
                   ].map((opt) => (
                     <button
                       key={opt.val}

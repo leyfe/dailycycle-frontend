@@ -1,5 +1,5 @@
 // src/App.jsx
-import React, { useContext, useEffect, useRef, useState } from "react";
+import React, { Suspense, lazy, useContext, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Routes, Route, useLocation } from "react-router-dom";
 import toast, { Toaster, useToasterStore } from "react-hot-toast";
@@ -7,11 +7,11 @@ import { WifiOff, RefreshCw } from "lucide-react";
 import { AppContext, AppProvider } from "./context/AppContext";
 import { AuthContext } from "./context/AuthContext";
 
-import LoginPage from "./pages/LoginPage";
 import HomePage from "./pages/HomePage";
-import CalendarPage from "./pages/CalendarPage";
-import StatsPage from "./pages/StatsPage";
-import SettingsPage from "./pages/SettingsPage";
+const LoginPage = lazy(() => import("./pages/LoginPage"));
+const CalendarPage = lazy(() => import("./pages/CalendarPage"));
+const StatsPage = lazy(() => import("./pages/StatsPage"));
+const SettingsPage = lazy(() => import("./pages/SettingsPage"));
 import ActiveSessionBar from "./components/gym/ActiveSessionBar";
 import BottomNav from "./components/layout/BottomNav";
 import Background from "./components/ui/Background";
@@ -107,7 +107,9 @@ export default function App() {
   if (!user) {
     return (
       <div className="h-[100dvh] w-full overflow-y-auto overflow-x-hidden">
-        <LoginPage />
+        <Suspense fallback={null}>
+          <LoginPage />
+        </Suspense>
       </div>
     );
   }
@@ -127,13 +129,15 @@ export default function App() {
           key={location.pathname}
           className={navDir === "left" ? "animate-page-left" : "animate-page-right"}
         >
-          <Routes>
-            <Route path="/" element={<HomePage />} />
-            <Route path="/calendar" element={<CalendarPage />} />
-            <Route path="/stats" element={<StatsPage />} />
-            <Route path="/statistics" element={<StatsPage />} />
-            <Route path="/settings" element={<SettingsPage />} />
-          </Routes>
+          <Suspense fallback={null}>
+            <Routes>
+              <Route path="/" element={<HomePage />} />
+              <Route path="/calendar" element={<CalendarPage />} />
+              <Route path="/stats" element={<StatsPage />} />
+              <Route path="/statistics" element={<StatsPage />} />
+              <Route path="/settings" element={<SettingsPage />} />
+            </Routes>
+          </Suspense>
         </div>
       </div>
 

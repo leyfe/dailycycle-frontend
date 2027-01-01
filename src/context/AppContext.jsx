@@ -37,7 +37,7 @@ export function AppProvider({ children }) {
     const item = {
       id: tempId,
       title: String(payload.title || "").trim(),
-      mode: payload.mode === "daily" ? "daily" : "total",
+      mode: ["daily", "single"].includes(payload.mode) ? payload.mode : "total",
       target: Number(payload.target || 0),
       unit: payload.unit || "reps",
       period: payload.period === "week" ? "week" : "month",
@@ -56,6 +56,7 @@ export function AppProvider({ children }) {
     try {
       const res = await apiAuth("?type=challenges", {
         method: "POST",
+        _clientId: tempId,
         body: JSON.stringify(item),
       });
       if (!isUpdate && res?.id) {
@@ -67,17 +68,43 @@ export function AppProvider({ children }) {
           return updated;
         });
       }
-    } catch {}
+    } catch (err) {
+      console.error("saveChallenge failed:", err);
+      toast.error("Challenge konnte nicht synchronisiert werden");
+    }
   };
 
   const deleteChallenge = async (id) => {
+    const idStr = String(id);
     setChallenges((prev) => {
-      const updated = (prev || []).filter((c) => String(c.id) !== String(id));
+      const updated = (prev || []).filter((c) => String(c.id) !== idStr);
       lsSet("dailycycle.challenges", updated);
       return updated;
     });
+
+    const queue = lsGet(OFFLINE_QUEUE_KEY, []);
+    let removedQueued = false;
+    if (Array.isArray(queue) && queue.length > 0) {
+      const cleaned = queue.filter((q) => {
+        if (
+          q.path === "?type=challenges" &&
+          q.method === "POST" &&
+          q.clientId &&
+          String(q.clientId) === idStr
+        ) {
+          removedQueued = true;
+          return false;
+        }
+        return true;
+      });
+      if (removedQueued) {
+        lsSet(OFFLINE_QUEUE_KEY, cleaned);
+        setPendingSyncCount(cleaned.length);
+      }
+    }
+
     try {
-      if (typeof id === "number" || /^\d+$/.test(String(id))) {
+      if (!removedQueued && (typeof id === "number" || /^\d+$/.test(idStr))) {
         await apiAuth(`?type=challenges&id=${id}`, { method: "DELETE" });
       }
     } catch {}
@@ -791,9 +818,15 @@ export function AppProvider({ children }) {
       try {
         const remoteChallenges = await apiAuth("?type=challenges");
         if (Array.isArray(remoteChallenges)) {
+          const queue = lsGet(OFFLINE_QUEUE_KEY, []);
+          const queuedChallengeIds = new Set(
+            (Array.isArray(queue) ? queue : [])
+              .filter((q) => q.path === "?type=challenges" && q.clientId)
+              .map((q) => String(q.clientId))
+          );
           setChallenges((prev) => {
             const pendingLocal = (prev || []).filter((c) =>
-              String(c.id || "").startsWith("ch_")
+              queuedChallengeIds.has(String(c.id || ""))
             );
             const merged = [...pendingLocal, ...remoteChallenges];
             lsSet("dailycycle.challenges", merged);
@@ -823,10 +856,26 @@ export function AppProvider({ children }) {
     }
   };
 
+  const lastLoadRef = useRef(0);
+
   useEffect(() => {
-    if (token) {
+    if (!token) return;
+    lastLoadRef.current = Date.now();
+    flushOfflineQueue().finally(() => loadAll());
+
+    const refreshOnReturn = () => {
+      if (document.visibilityState !== "visible") return;
+      if (typeof navigator !== "undefined" && !navigator.onLine) return;
+      if (Date.now() - lastLoadRef.current < 15000) return;
+      lastLoadRef.current = Date.now();
       flushOfflineQueue().finally(() => loadAll());
-    }
+    };
+    window.addEventListener("focus", refreshOnReturn);
+    document.addEventListener("visibilitychange", refreshOnReturn);
+    return () => {
+      window.removeEventListener("focus", refreshOnReturn);
+      document.removeEventListener("visibilitychange", refreshOnReturn);
+    };
   }, [token]);
 
   useEffect(() => {
@@ -1029,6 +1078,69 @@ export function AppProvider({ children }) {
       date: sessionPayload.date || toISO(activeDate),
       createdAt: sessionPayload.createdAt || new Date().toISOString(),
     };
+
+    // Gleiches einzelnes Freies Training am selben Tag (z. B. morgens 25 + abends 2x25 Liegestütze)
+    // zu einer Einheit zusammenfassen; bei mehreren/anderen Übungen getrennt lassen.
+    const toSetList = (ex) => {
+      if (Array.isArray(ex?.setList) && ex.setList.length > 0) return ex.setList;
+      const n = Math.max(1, Number(ex?.sets || 1));
+      return Array.from({ length: n }, () => ({
+        reps: Number(ex?.reps || 0),
+        weight: Number(ex?.weight || 0),
+      }));
+    };
+
+    if (
+      entry.discipline === "free" &&
+      Array.isArray(entry.exercises) &&
+      entry.exercises.length === 1 &&
+      entry.exercises[0]?.name
+    ) {
+      const targetExName = entry.exercises[0].name.trim().toLowerCase();
+      const existing = (sessions || []).find(
+        (s) =>
+          s.date === entry.date &&
+          s.discipline === "free" &&
+          Array.isArray(s.exercises) &&
+          s.exercises.length === 1 &&
+          String(s.exercises[0]?.name || "").trim().toLowerCase() === targetExName
+      );
+      if (existing) {
+        const mergedSetList = [
+          ...toSetList(existing.exercises[0]),
+          ...toSetList(entry.exercises[0]),
+        ];
+        const maxReps = Math.max(
+          0,
+          ...mergedSetList.map((st) => Number(st.reps || 0))
+        );
+        const maxWeight = Math.max(
+          0,
+          ...mergedSetList.map((st) => Number(st.weight || 0))
+        );
+        const mergedExercise = {
+          ...existing.exercises[0],
+          sets: mergedSetList.length,
+          reps: maxReps,
+          weight: maxWeight,
+          setList: mergedSetList,
+        };
+        const mergedNotes = [existing.notes, entry.notes]
+          .map((x) => String(x || "").trim())
+          .filter(Boolean)
+          .filter((v, i, arr) => arr.indexOf(v) === i)
+          .join(" · ");
+        const mergedSession = {
+          ...existing,
+          exercises: [mergedExercise],
+          duration: Number(existing.duration || 0) + Number(entry.duration || 0),
+          notes: mergedNotes,
+          endedAt: entry.endedAt || existing.endedAt || null,
+        };
+        await updateSession(existing.id, mergedSession);
+        return mergedSession;
+      }
+    }
 
     // Save locally immediately for instant UI & stats feedback
     setSessions((prev) => {

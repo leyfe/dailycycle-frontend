@@ -34,6 +34,7 @@ import HabitIntensityModal from "../components/habits/HabitIntensityModal";
 import TestDayModal from "../components/gym/TestDayModal";
 import { AppContext } from "../context/AppContext";
 import { addDays, toISO } from "../components";
+import { computeChallengeProgress } from "@/utils/challengeUtils";
 import {
   DISCIPLINE_LIST,
   getDisciplineMeta,
@@ -273,6 +274,7 @@ export default function StatsPage() {
     detailedStreaks,
     gymConfig,
     testDays,
+    challenges,
     bodyWeights,
     logBodyWeight,
   } = useContext(AppContext);
@@ -330,6 +332,60 @@ export default function StatsPage() {
     d.setHours(0, 0, 0, 0);
     return d;
   }, []);
+
+  const todayISO = useMemo(() => toISO(today), [today]);
+
+  const challengeBadges = useMemo(() => {
+    const list = computeChallengeProgress(challenges, sessions)
+      .filter((ch) => ch.achieved || (ch.endISO && ch.endISO < todayISO))
+      .filter((ch) => {
+        if (disciplineFilter.length === 0) return true;
+        const chDisc = ch.discipline || (ch.unit === "km" ? "running" : "free");
+        return disciplineFilter.includes(chDisc);
+      });
+
+    const clusters = new Map();
+    for (const ch of list) {
+      const exKey = String(ch.exerciseName || "").trim().toLowerCase();
+      const discKey = ch.discipline || (ch.unit === "km" ? "running" : "free");
+      const key = `${ch.mode}|${ch.unit}|${Number(ch.target || 0)}|${exKey}|${discKey}`;
+      const baseTitle = String(ch.title || "")
+        .replace(/\s*\([^)]*\)\s*$/, "")
+        .trim();
+
+      const existing = clusters.get(key);
+      if (!existing) {
+        clusters.set(key, {
+          key,
+          title: baseTitle || ch.title,
+          mode: ch.mode,
+          target: ch.target,
+          targetCount: ch.targetCount,
+          uLabel: ch.uLabel,
+          bestCurrent: ch.current,
+          wonCount: ch.achieved ? 1 : 0,
+          totalCount: 1,
+          latestEndISO: ch.endISO || "",
+        });
+      } else {
+        existing.totalCount += 1;
+        if (ch.achieved) existing.wonCount += 1;
+        if (Number(ch.current || 0) > Number(existing.bestCurrent || 0)) {
+          existing.bestCurrent = ch.current;
+        }
+        if ((ch.endISO || "") > existing.latestEndISO) {
+          existing.latestEndISO = ch.endISO || "";
+        }
+      }
+    }
+
+    return Array.from(clusters.values()).sort(
+      (a, b) =>
+        (b.wonCount > 0 ? 1 : 0) - (a.wonCount > 0 ? 1 : 0) ||
+        b.wonCount - a.wonCount ||
+        (a.latestEndISO < b.latestEndISO ? 1 : -1)
+    );
+  }, [challenges, sessions, todayISO, disciplineFilter]);
 
   const cutoffISO = useMemo(() => {
     const r = RANGES.find((x) => x.key === rangeKey);
@@ -2568,6 +2624,79 @@ export default function StatsPage() {
               );
             })}
           </CarouselSection>
+        )}
+
+        {/* Beendete Challenges als geclusterte Badges */}
+        {challengeBadges.length > 0 && (
+          <section className="space-y-2.5">
+            <div className="flex items-center justify-between px-1">
+              <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-neutral-400">
+                Challenge-Badges
+              </h2>
+              <span className="text-[11px] font-semibold text-amber-600 dark:text-amber-400 tabular-nums">
+                {challengeBadges.reduce((acc, c) => acc + c.wonCount, 0)} geschafft
+              </span>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2.5">
+              {challengeBadges.map((b) => {
+                const won = b.wonCount > 0;
+                return (
+                  <Card
+                    key={`badge-${b.key}`}
+                    className={`relative backdrop-blur-xl shadow-lg transition-all ${
+                      won
+                        ? "bg-gradient-to-br from-amber-500/15 via-white/70 to-orange-500/10 dark:from-amber-500/15 dark:via-neutral-900/70 dark:to-orange-500/10 border border-amber-500/35 shadow-amber-500/10"
+                        : "bg-white/55 dark:bg-neutral-900/45 border border-slate-200/70 dark:border-neutral-800 shadow-slate-900/5 opacity-80"
+                    }`}
+                  >
+                    <CardBody className="p-3.5 flex flex-col items-center text-center gap-2">
+                      {b.wonCount > 1 && (
+                        <span className="absolute top-2.5 right-2.5 px-1.5 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-500 text-white shadow-sm tabular-nums">
+                          {b.wonCount}×
+                        </span>
+                      )}
+
+                      <div
+                        className={`w-11 h-11 rounded-2xl flex items-center justify-center border ${
+                          won
+                            ? "bg-gradient-to-br from-amber-400 via-orange-500 to-amber-500 text-white border-amber-300/60 shadow-md shadow-amber-500/30"
+                            : "bg-slate-200/70 dark:bg-neutral-800 text-slate-400 dark:text-neutral-500 border-slate-300/50 dark:border-neutral-700"
+                        }`}
+                      >
+                        {won ? <Icons.Award size={22} /> : <Icons.Target size={20} />}
+                      </div>
+
+                      <div className="min-w-0 w-full">
+                        <div className="text-xs font-bold text-slate-900 dark:text-white line-clamp-2 leading-snug">
+                          {b.title}
+                        </div>
+                        <div className="text-[10px] text-slate-500 dark:text-neutral-400 tabular-nums mt-1">
+                          {b.mode === "daily"
+                            ? `${b.bestCurrent}/${b.targetCount} Tage`
+                            : `${b.bestCurrent}/${b.target} ${b.uLabel}`}
+                        </div>
+                      </div>
+
+                      <span
+                        className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                          won
+                            ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
+                            : "bg-slate-200/80 dark:bg-neutral-800 text-slate-500 dark:text-neutral-400"
+                        }`}
+                      >
+                        {b.wonCount > 1
+                          ? `${b.wonCount}× freigeschaltet`
+                          : won
+                          ? "Geschafft"
+                          : "Beendet"}
+                      </span>
+                    </CardBody>
+                  </Card>
+                );
+              })}
+            </div>
+          </section>
         )}
 
       </main>

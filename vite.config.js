@@ -25,6 +25,36 @@ export default defineConfig(({ mode }) => ({
     assetsDir: "assets",
     minify: "terser",
     sourcemap: false,
+    chunkSizeWarningLimit: 700,
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (!id.includes("node_modules")) return;
+          if (
+            id.includes("node_modules/react/") ||
+            id.includes("node_modules/react-dom/") ||
+            id.includes("node_modules/react-router")
+          ) {
+            return "react-vendor";
+          }
+          if (id.includes("node_modules/lucide-react")) {
+            return "icons-vendor";
+          }
+          if (
+            id.includes("node_modules/@nextui-org") ||
+            id.includes("node_modules/@heroui") ||
+            id.includes("node_modules/@react-aria") ||
+            id.includes("node_modules/@react-stately") ||
+            id.includes("node_modules/framer-motion")
+          ) {
+            return "ui-vendor";
+          }
+          if (id.includes("node_modules/@dnd-kit")) {
+            return "dnd-vendor";
+          }
+        },
+      },
+    },
   },
   resolve: {
     alias: { "@": path.resolve(__dirname, "./src") },

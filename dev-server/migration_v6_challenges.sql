@@ -9,6 +9,8 @@ CREATE TABLE IF NOT EXISTS user_challenges (
   period VARCHAR(20) NOT NULL DEFAULT 'month',
   exercise_name VARCHAR(120) DEFAULT NULL,
   discipline VARCHAR(40) DEFAULT NULL,
+  start_date DATE DEFAULT NULL,
+  end_date DATE DEFAULT NULL,
   created_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
   KEY idx_challenges_user (user_id),
   CONSTRAINT fk_challenges_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE

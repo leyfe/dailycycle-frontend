@@ -175,11 +175,11 @@ export default function HabitModal({
       scrollBehavior="inside"
       className="max-w-full sm:max-w-lg m-0 sm:m-auto"
     >
-      <ModalContent className="bg-white dark:bg-neutral-900 border border-slate-200 dark:border-neutral-800 rounded-t-3xl sm:rounded-2xl max-h-[90dvh]">
+      <ModalContent className="bg-white dark:bg-neutral-900 border border-slate-200 dark:border-neutral-800 rounded-t-3xl sm:rounded-2xl max-h-[90dvh] overflow-hidden">
         {(onClose) => (
           <>
             <SheetHandle onClose={onClose} />
-            <ModalHeader className="flex items-center gap-3 px-4 pt-2 pb-3 border-b border-slate-100 dark:border-neutral-800/80">
+            <ModalHeader className="flex items-center gap-3 px-4 pt-2 pb-3 border-b border-slate-100 dark:border-neutral-800/80 shrink-0">
               <div className={`p-2 rounded-xl border ${activeMeta.badgeClass}`}>
                 <HeaderIcon size={18} />
               </div>
@@ -193,7 +193,7 @@ export default function HabitModal({
               </div>
             </ModalHeader>
 
-            <ModalBody className="space-y-4 px-4 pt-3 pb-3">
+            <ModalBody className="space-y-4 px-4 pt-3 pb-3 overflow-y-auto overscroll-contain flex-1 min-h-0">
               {/* 1. Disziplin */}
               <div
                 style={{
@@ -312,7 +312,8 @@ export default function HabitModal({
                 </button>
 
                 {showDetails && (
-                  <div className="pt-2.5 space-y-3 animate-exercise-expand">
+                  <div className="animate-exercise-expand">
+                    <div className="pt-2.5 space-y-3 min-w-0">
                     <Input
                       size="sm"
                       variant="bordered"
@@ -382,7 +383,7 @@ export default function HabitModal({
                           onChange={(e) =>
                             handleChange("start_date", e.target.value)
                           }
-                          className="block box-border w-full min-w-0 max-w-full h-10 px-3 rounded-xl text-sm font-medium border border-slate-200/80 dark:border-neutral-700/70 bg-slate-50/80 dark:bg-neutral-800/70 text-slate-900 dark:text-white focus:outline-none focus:border-indigo-400/80 dark:focus:border-indigo-500/60 focus:ring-2 focus:ring-indigo-500/15 transition-all"
+                          className="block appearance-none box-border w-full min-w-0 max-w-full h-10 px-3 rounded-xl text-sm font-medium border border-slate-200/80 dark:border-neutral-700/70 bg-slate-50/80 dark:bg-neutral-800/70 text-slate-900 dark:text-white focus:outline-none focus:border-indigo-400/80 dark:focus:border-indigo-500/60 focus:ring-2 focus:ring-indigo-500/15 transition-all"
                         />
                       </label>
                       <label className="block min-w-0">
@@ -395,9 +396,10 @@ export default function HabitModal({
                           onChange={(e) =>
                             handleChange("end_date", e.target.value)
                           }
-                          className="block box-border w-full min-w-0 max-w-full h-10 px-3 rounded-xl text-sm font-medium border border-slate-200/80 dark:border-neutral-700/70 bg-slate-50/80 dark:bg-neutral-800/70 text-slate-900 dark:text-white focus:outline-none focus:border-indigo-400/80 dark:focus:border-indigo-500/60 focus:ring-2 focus:ring-indigo-500/15 transition-all"
+                          className="block appearance-none box-border w-full min-w-0 max-w-full h-10 px-3 rounded-xl text-sm font-medium border border-slate-200/80 dark:border-neutral-700/70 bg-slate-50/80 dark:bg-neutral-800/70 text-slate-900 dark:text-white focus:outline-none focus:border-indigo-400/80 dark:focus:border-indigo-500/60 focus:ring-2 focus:ring-indigo-500/15 transition-all"
                         />
                       </label>
+                    </div>
                     </div>
                   </div>
                 )}

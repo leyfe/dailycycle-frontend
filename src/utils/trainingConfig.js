@@ -2,20 +2,15 @@
 
 export const FREE_EXERCISES = [
   "Liegestütze",
+  "Navy Seal Liegestütze",
   "Klimmzüge",
   "Dips",
   "Kniebeugen",
-  "Ausfallschritte",
-  "Bulgarian Split Squats",
   "Burpees",
   "Sit-Ups",
-  "Leg Raises",
-  "Russian Twists",
-  "Mountain Climbers",
   "Plank",
   "Box Jumps",
   "Kettlebell Swings",
-  "Wall Balls",
   "Wadenheben",
 ];
 

@@ -65,6 +65,7 @@ export function computeChallengeProgress(challenges = [], sessions = []) {
     const remainingDays = Math.max(0, totalDays - elapsedDays);
 
     const byDay = new Map();
+    let bestSingle = 0;
     for (const s of sessions || []) {
       if (!s?.date || s.date < startISO || s.date > endISO) continue;
       let val = 0;
@@ -84,12 +85,40 @@ export function computeChallengeProgress(challenges = [], sessions = []) {
         else val = 1;
       }
       if (val > 0) {
+        if (val > bestSingle) bestSingle = val;
         byDay.set(s.date, (byDay.get(s.date) || 0) + val);
       }
     }
 
     const target = Math.max(1, Number(ch.target || 1));
     const uLabel = unitLabel(ch.unit);
+
+    if (ch.mode === "single") {
+      const current = Number(bestSingle.toFixed(1));
+      const pct = Math.min(100, Math.round((current / target) * 100));
+      const achieved = current >= target;
+      let statusText = achieved
+        ? "Geschafft!"
+        : todayISO < startISO
+        ? `Startet am ${formatShortDE(startISO)}`
+        : todayISO > endISO
+        ? `Beendet (${current}/${target} ${uLabel})`
+        : current > 0
+        ? `Bester Versuch: ${current}/${target} ${uLabel}`
+        : `Ziel: ${target} ${uLabel} am Stück`;
+
+      return {
+        ...ch,
+        startISO,
+        endISO,
+        byDay: Object.fromEntries(byDay),
+        uLabel,
+        current,
+        pct,
+        achieved,
+        statusText,
+      };
+    }
 
     if (ch.mode === "daily") {
       const todayVal = Number((byDay.get(todayISO) || 0).toFixed(1));

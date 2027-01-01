@@ -136,6 +136,7 @@ export default function HabitIntensityModal({
   const todayISO = toISO(new Date());
   const isEditMode = !!editSession;
   const isLiveMode = !isEditMode && (resumeActiveSession || targetISO === todayISO);
+  const isGenericQuickStart = !habit && !presetDiscipline && !resumeActiveSession && !editSession;
   const isPlannedTestToday = isDateInTestWeek(targetISO);
 
   const initialDiscipline = useMemo(
@@ -158,6 +159,7 @@ export default function HabitIntensityModal({
   const [editingDuration, setEditingDuration] = useState(false);
   const [saving, setSaving] = useState(false);
   const [liveElapsedSec, setLiveElapsedSec] = useState(0);
+  const [liveStarted, setLiveStarted] = useState(false);
   const [showBodyWeight, setShowBodyWeight] = useState(false);
   const [editingBw, setEditingBw] = useState(false);
   const [bwInput, setBwInput] = useState("");
@@ -191,12 +193,12 @@ export default function HabitIntensityModal({
       setShowCustomExerciseInput(false);
       return;
     }
-    if (isLiveMode && !resumeActiveSession && !isEditMode) {
+    if (isLiveMode && !resumeActiveSession && !isEditMode && !isGenericQuickStart) {
       const t = setTimeout(() => setModalVisible(true), 340);
       return () => clearTimeout(t);
     }
     setModalVisible(true);
-  }, [isOpen, isLiveMode, resumeActiveSession, isEditMode]);
+  }, [isOpen, isLiveMode, resumeActiveSession, isEditMode, isGenericQuickStart]);
   const autoStartedLiveRef = useRef(false);
 
   useEffect(() => {
@@ -401,26 +403,34 @@ export default function HabitIntensityModal({
     }
 
     if (isLiveMode) {
-      autoStartedLiveRef.current = true;
-      startOrUpdateActiveSession({
-        id: `live_${Date.now()}`,
-        startedAt: Date.now(),
-        date: targetISO,
-        discipline: disc,
-        focus: defaultFocus,
-        customTitle: "",
-        exercises: initExercises,
-        intensity: initIntensity,
-        duration: "",
-        distance: initDistance ? Number(initDistance) : null,
-        notes: "",
-      });
+      if (isGenericQuickStart) {
+        setLiveStarted(false);
+        setLiveElapsedSec(0);
+      } else {
+        setLiveStarted(true);
+        autoStartedLiveRef.current = true;
+        startOrUpdateActiveSession({
+          id: `live_${Date.now()}`,
+          startedAt: Date.now(),
+          date: targetISO,
+          discipline: disc,
+          focus: defaultFocus,
+          customTitle: "",
+          exercises: initExercises,
+          intensity: initIntensity,
+          duration: "",
+          distance: initDistance ? Number(initDistance) : null,
+          notes: "",
+        });
+      }
+    } else {
+      setLiveStarted(false);
     }
   }, [isOpen]);
 
   // Auto-sync every change to activeSession when in live mode
   useEffect(() => {
-    if (!isOpen || !isLiveMode) return;
+    if (!isOpen || !isLiveMode || !liveStarted) return;
     const isSameRoutineDiscipline =
       Boolean(habit?.id) && discipline === getDisciplineMeta(habit).key;
     const resolvedName =
@@ -997,7 +1007,7 @@ export default function HabitIntensityModal({
                             : meta.label}
                     </div>
                   </div>
-                  {isLiveMode && (
+                  {isLiveMode && liveStarted && (
                     <span
                       className={`text-xs font-mono font-semibold px-2.5 py-1 rounded-full border shrink-0 ${meta.badgeClass}`}
                     >
@@ -1079,11 +1089,17 @@ export default function HabitIntensityModal({
                     (name) => !addedSet.has(name.toLowerCase())
                   );
                   const stripItems =
-                    quickLimit > 0
-                      ? availableAll.slice(0, quickLimit)
-                      : availableAll;
+                    quickLimit === -1
+                      ? availableAll
+                      : quickLimit === 0
+                      ? []
+                      : availableAll.slice(0, quickLimit);
                   const dropdownItems =
-                    quickLimit > 0 ? availableAll.slice(quickLimit) : [];
+                    quickLimit === -1
+                      ? []
+                      : quickLimit === 0
+                      ? availableAll
+                      : availableAll.slice(quickLimit);
 
                   return (
                     <div className="space-y-1.5">
@@ -1092,26 +1108,28 @@ export default function HabitIntensityModal({
                         className="sticky top-0 z-20 -mx-4 px-4 pt-1.5 pb-1.5 bg-white dark:bg-neutral-900 space-y-2"
                       >
                         <div className="flex items-center gap-1.5">
-                          <div
-                            style={{
-                              maskImage:
-                                "linear-gradient(to right, black calc(100% - 20px), transparent)",
-                              WebkitMaskImage:
-                                "linear-gradient(to right, black calc(100% - 20px), transparent)",
-                            }}
-                            className="flex items-center gap-1.5 overflow-x-auto no-scrollbar flex-1 min-w-0 py-0.5 pr-5"
-                          >
-                            {stripItems.map((exName) => (
-                              <button
-                                key={exName}
-                                type="button"
-                                onClick={() => addExercise(exName)}
-                                className="shrink-0 whitespace-nowrap px-2.5 py-1.5 rounded-xl text-xs font-medium border bg-slate-50 dark:bg-neutral-800 border-slate-200 dark:border-neutral-700 text-slate-700 dark:text-neutral-200 active:scale-95 transition-transform"
-                              >
-                                + {exName}
-                              </button>
-                            ))}
-                          </div>
+                          {stripItems.length > 0 && (
+                            <div
+                              style={{
+                                maskImage:
+                                  "linear-gradient(to right, black calc(100% - 20px), transparent)",
+                                WebkitMaskImage:
+                                  "linear-gradient(to right, black calc(100% - 20px), transparent)",
+                              }}
+                              className="flex items-center gap-1.5 overflow-x-auto no-scrollbar flex-1 min-w-0 py-0.5 pr-5"
+                            >
+                              {stripItems.map((exName) => (
+                                <button
+                                  key={exName}
+                                  type="button"
+                                  onClick={() => addExercise(exName)}
+                                  className="shrink-0 whitespace-nowrap px-2.5 py-1.5 rounded-xl text-xs font-medium border bg-slate-50 dark:bg-neutral-800 border-slate-200 dark:border-neutral-700 text-slate-700 dark:text-neutral-200 active:scale-95 transition-transform"
+                                >
+                                  + {exName}
+                                </button>
+                              ))}
+                            </div>
+                          )}
 
                           {dropdownItems.length > 0 && (
                             <button
@@ -1122,12 +1140,19 @@ export default function HabitIntensityModal({
                               }}
                               aria-label="Weitere Übungen"
                               aria-expanded={showMoreExercises}
-                              className={`h-8 px-2.5 rounded-xl text-xs font-medium border inline-flex items-center gap-1 shrink-0 transition-all active:scale-95 ${showMoreExercises
-                                ? accentUi.chipActive
-                                : "bg-slate-50 dark:bg-neutral-800 border-slate-200 dark:border-neutral-700 text-slate-600 dark:text-neutral-300"
-                                }`}
+                              className={`h-8 px-2.5 rounded-xl text-xs font-medium border inline-flex items-center gap-1 transition-all active:scale-95 ${
+                                stripItems.length === 0 ? "flex-1 justify-between px-3" : "shrink-0"
+                              } ${
+                                showMoreExercises
+                                  ? accentUi.chipActive
+                                  : "bg-slate-50 dark:bg-neutral-800 border-slate-200 dark:border-neutral-700 text-slate-600 dark:text-neutral-300"
+                              }`}
                             >
-                              <span>+{dropdownItems.length}</span>
+                              <span>
+                                {stripItems.length === 0
+                                  ? `Übung wählen (${dropdownItems.length})`
+                                  : `+${dropdownItems.length}`}
+                              </span>
                               <ChevronDown
                                 size={13}
                                 className={`transition-transform ${showMoreExercises ? "rotate-180" : ""
@@ -1574,7 +1599,7 @@ export default function HabitIntensityModal({
               </ModalBody>
 
               <ModalFooter className="flex items-center justify-end gap-2 px-4 pb-5">
-                {isLiveMode ? (
+                {isLiveMode && liveStarted ? (
                   <Button
                     variant="light"
                     onPress={() => {
@@ -1604,13 +1629,38 @@ export default function HabitIntensityModal({
                     Abbrechen
                   </Button>
                 )}
-                <Button
-                  className={`bg-gradient-to-r ${meta.btnGradient} text-white font-semibold shadow-md`}
-                  isLoading={saving}
-                  onPress={handleSave}
-                >
-                  {isLiveMode ? "Training abschließen" : isEditMode ? "Aktualisieren" : "Speichern"}
-                </Button>
+                {isLiveMode && !liveStarted ? (
+                  <Button
+                    className={`bg-gradient-to-r ${meta.btnGradient} text-white font-semibold shadow-md`}
+                    onPress={() => {
+                      setLiveStarted(true);
+                      setLiveElapsedSec(0);
+                      startOrUpdateActiveSession({
+                        id: `live_${Date.now()}`,
+                        startedAt: Date.now(),
+                        date: targetISO,
+                        discipline,
+                        focus,
+                        customTitle: customTitle.trim(),
+                        exercises,
+                        intensity,
+                        duration,
+                        distance: distance ? Number(distance) : null,
+                        notes,
+                      });
+                    }}
+                  >
+                    Training starten
+                  </Button>
+                ) : (
+                  <Button
+                    className={`bg-gradient-to-r ${meta.btnGradient} text-white font-semibold shadow-md`}
+                    isLoading={saving}
+                    onPress={handleSave}
+                  >
+                    {isLiveMode ? "Training abschließen" : isEditMode ? "Aktualisieren" : "Speichern"}
+                  </Button>
+                )}
               </ModalFooter>
             </>
           )}
