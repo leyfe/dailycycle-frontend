@@ -13,8 +13,9 @@ import {
 } from "@nextui-org/react";
 import { toast } from "react-hot-toast";
 import * as Icons from "lucide-react";
-import { Plus, X, ChevronDown, ChevronRight, Trophy } from "lucide-react";
+import { Plus, X, ChevronDown, ChevronRight, Trophy, Check } from "lucide-react";
 import { AppContext } from "../../context/AppContext";
+import SheetHandle from "../ui/SheetHandle";
 import { toISO } from "../index";
 import {
   DISCIPLINE_LIST,
@@ -22,6 +23,7 @@ import {
   getDisciplineMeta,
   formatPace,
   formatSwimPace,
+  isRepOnlyExercise,
 } from "@/utils/trainingConfig";
 import {
   GYM_SPLITS,
@@ -165,15 +167,15 @@ export default function HabitIntensityModal({
   const [editingBw, setEditingBw] = useState(false);
   const [bwInput, setBwInput] = useState("");
   const [bwDirty, setBwDirty] = useState(false);
-  const [sheetDragY, setSheetDragY] = useState(0);
   const [showLongTimerPrompt, setShowLongTimerPrompt] = useState(false);
   const [modalVisible, setModalVisible] = useState(false);
   const [activeSetCell, setActiveSetCell] = useState(null);
   const [editingSetCell, setEditingSetCell] = useState(null);
   const [showMoreExercises, setShowMoreExercises] = useState(false);
   const [showCustomExerciseInput, setShowCustomExerciseInput] = useState(false);
+  const [liveSyncState, setLiveSyncState] = useState("idle");
   const moreExRef = useRef(null);
-  const sheetTouchStartY = useRef(null);
+  const syncStatusTimerRef = useRef(null);
 
   useEffect(() => {
     if (!showMoreExercises) return;
@@ -236,6 +238,7 @@ export default function HabitIntensityModal({
   }, [discipline, meta.focusOptions, activeSplit.days, focus]);
 
   const getLastExerciseSets = (exerciseName, disc = discipline) => {
+    const repOnly = disc === "free" || isRepOnlyExercise(exerciseName);
     for (const s of sessions || []) {
       const match = (s.exercises || []).find(
         (ex) => ex.name?.toLowerCase() === exerciseName.toLowerCase()
@@ -244,19 +247,25 @@ export default function HabitIntensityModal({
         if (Array.isArray(match.setList) && match.setList.length > 0) {
           // Find last non-empty weight in that exercise as fallback
           let lastW = "";
-          for (const st of match.setList) {
-            if (st.weight !== "" && st.weight != null) lastW = st.weight;
+          if (!repOnly) {
+            for (const st of match.setList) {
+              if (st.weight !== "" && st.weight != null) lastW = st.weight;
+            }
           }
           return match.setList.map((st) => ({
             reps: st.reps ?? 10,
-            weight: st.weight !== "" && st.weight != null ? st.weight : lastW,
+            weight: repOnly
+              ? ""
+              : st.weight !== "" && st.weight != null
+                ? st.weight
+                : lastW,
             done: false,
           }));
         }
         const count = Math.max(1, Number(match.sets || (disc === "free" ? 1 : 3)));
         return Array.from({ length: count }, () => ({
           reps: match.reps ?? (disc === "free" ? 25 : 10),
-          weight: match.weight ?? "",
+          weight: repOnly ? "" : (match.weight ?? ""),
         }));
       }
     }
@@ -465,6 +474,12 @@ export default function HabitIntensityModal({
       environment: discipline === "running" ? environment : null,
       notes,
     }));
+
+    setLiveSyncState("saving");
+    if (syncStatusTimerRef.current) clearTimeout(syncStatusTimerRef.current);
+    syncStatusTimerRef.current = setTimeout(() => {
+      setLiveSyncState("saved");
+    }, 350);
   }, [
     isOpen,
     isLiveMode,
@@ -506,9 +521,42 @@ export default function HabitIntensityModal({
     return found?.date || null;
   };
 
+  useEffect(() => {
+    return () => {
+      if (syncStatusTimerRef.current) clearTimeout(syncStatusTimerRef.current);
+    };
+  }, []);
+
+  const exerciseBestMap = useMemo(() => {
+    const map = new Map();
+    for (const s of sessions || []) {
+      if (editSession?.id && String(s.id) === String(editSession.id)) continue;
+      for (const ex of s.exercises || []) {
+        if (!ex?.name) continue;
+        const key = ex.name.trim().toLowerCase();
+        if (!map.has(key)) {
+          map.set(key, { maxWeight: 0, maxReps: 0 });
+        }
+        const entry = map.get(key);
+        const list =
+          Array.isArray(ex.setList) && ex.setList.length > 0
+            ? ex.setList
+            : [{ reps: ex.reps, weight: ex.weight }];
+        for (const st of list) {
+          const w = Number(st.weight || 0);
+          const r = Number(st.reps || 0);
+          if (w > entry.maxWeight) entry.maxWeight = w;
+          if (r > entry.maxReps) entry.maxReps = r;
+        }
+      }
+    }
+    return map;
+  }, [sessions, editSession?.id]);
+
   const getLastExerciseSummary = (exerciseName) => {
     if (!exerciseName) return null;
     const lower = exerciseName.toLowerCase();
+    const repOnly = discipline === "free" || isRepOnlyExercise(exerciseName);
     for (const s of sessions || []) {
       if (editSession && String(s.id) === String(editSession.id)) continue;
       const match = (s.exercises || []).find(
@@ -520,13 +568,13 @@ export default function HabitIntensityModal({
           ? match.setList
           : [{ reps: match.reps, weight: match.weight }];
       const best = list.reduce((acc, st) => {
-        const w = Number(st?.weight || 0);
+        const w = repOnly ? 0 : Number(st?.weight || 0);
         const r = Number(st?.reps || 0);
-        const aw = Number(acc?.weight || 0);
+        const aw = repOnly ? 0 : Number(acc?.weight || 0);
         const ar = Number(acc?.reps || 0);
         return w > aw || (w === aw && r > ar) ? st : acc;
       }, list[0]);
-      const bw = Number(best?.weight || 0);
+      const bw = repOnly ? 0 : Number(best?.weight || 0);
       const br = Number(best?.reps || 0);
       if (bw > 0 && br > 0) return `${br}×${bw} kg`;
       if (br > 0) return `${br} Wdh`;
@@ -939,7 +987,6 @@ export default function HabitIntensityModal({
         onOpenChange={(open) => {
           if (!open) {
             setModalVisible(false);
-            setSheetDragY(0);
             onClose();
           }
         }}
@@ -969,69 +1016,48 @@ export default function HabitIntensityModal({
         }}
         className="max-w-full sm:max-w-lg m-0 sm:m-auto"
       >
-        <ModalContent
-          style={{
-            transform: sheetDragY > 0 ? `translateY(${sheetDragY}px)` : undefined,
-            transition:
-              sheetDragY === 0
-                ? "transform 200ms cubic-bezier(0.22, 1, 0.36, 1)"
-                : "none",
-          }}
-          className="bg-white dark:bg-neutral-900 border border-slate-200 dark:border-neutral-800 rounded-t-3xl sm:rounded-2xl max-h-[90dvh]"
-        >
+        <ModalContent className="bg-white dark:bg-neutral-900 border border-slate-200 dark:border-neutral-800 rounded-t-3xl sm:rounded-2xl max-h-[90dvh]">
           {(closeModal) => (
             <>
-              <div
-                onTouchStart={(e) => {
-                  sheetTouchStartY.current = e.touches[0].clientY;
-                }}
-                onTouchMove={(e) => {
-                  if (sheetTouchStartY.current === null) return;
-                  const dy = e.touches[0].clientY - sheetTouchStartY.current;
-                  if (dy > 0) setSheetDragY(dy);
-                }}
-                onTouchEnd={() => {
-                  if (sheetDragY > 75) {
-                    setSheetDragY(0);
-                    sheetTouchStartY.current = null;
-                    onClose();
-                  } else {
-                    setSheetDragY(0);
-                    sheetTouchStartY.current = null;
-                  }
-                }}
-                onTouchCancel={() => {
-                  setSheetDragY(0);
-                  sheetTouchStartY.current = null;
-                }}
-              >
-                <div className="flex justify-center pt-2.5 pb-0.5 cursor-grab active:cursor-grabbing">
-                  <span className="w-10 h-1 rounded-full bg-slate-300 dark:bg-neutral-700" />
-                </div>
-                <ModalHeader className="flex items-center justify-between gap-2 px-4 pt-3 sm:pt-4 pb-2">
-                  <div className="flex items-center gap-3 min-w-0">
-                    <div className={`p-2 rounded-xl border shrink-0 ${meta.badgeClass}`}>
-                      <IconComp size={18} />
-                    </div>
-                    <div className="text-base font-bold text-slate-900 dark:text-white truncate">
-                      {isEditMode
-                        ? "Einheit bearbeiten"
-                        : habit?.name && discipline === getDisciplineMeta(habit).key
-                          ? habit.name
-                          : discipline === "free"
-                            ? "Freies Training"
-                            : meta.label}
-                    </div>
+              <SheetHandle onClose={closeModal} />
+              <ModalHeader className="flex items-center justify-between gap-2 px-4 pt-2 pb-2">
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className={`p-2 rounded-xl border shrink-0 ${meta.badgeClass}`}>
+                    <IconComp size={18} />
                   </div>
-                  {isLiveMode && liveStarted && (
+                  <div className="text-base font-bold text-slate-900 dark:text-white truncate">
+                    {isEditMode
+                      ? "Einheit bearbeiten"
+                      : habit?.name && discipline === getDisciplineMeta(habit).key
+                        ? habit.name
+                        : discipline === "free"
+                          ? "Freies Training"
+                          : meta.label}
+                  </div>
+                </div>
+                {isLiveMode && liveStarted && (
+                  <div className="flex items-center gap-2 shrink-0">
+                    {liveSyncState !== "idle" && (
+                      <span
+                        className={`inline-flex items-center gap-1 text-[10px] font-semibold transition-opacity ${liveSyncState === "saved"
+                          ? "text-emerald-600 dark:text-emerald-400"
+                          : "text-slate-400 dark:text-neutral-500"
+                          }`}
+                      >
+                        {liveSyncState === "saved" && <Check size={11} />}
+                        <span>
+                          {liveSyncState === "saved" ? "Gespeichert" : "Speichert…"}
+                        </span>
+                      </span>
+                    )}
                     <span
-                      className={`text-xs font-mono font-semibold px-2.5 py-1 rounded-full border shrink-0 ${meta.badgeClass}`}
+                      className={`text-xs font-mono font-semibold px-2.5 py-1 rounded-full border ${meta.badgeClass}`}
                     >
                       {formatElapsed(liveElapsedSec)}
                     </span>
-                  )}
-                </ModalHeader>
-              </div>
+                  </div>
+                )}
+              </ModalHeader>
 
               <ModalBody className="space-y-3 px-4 pt-0 pb-2">
                 {/* Trainingsart-Bereich (Disziplin + Split / Laufart / Fokus als eigene Einheit) */}
@@ -1108,14 +1134,14 @@ export default function HabitIntensityModal({
                     quickLimit === -1
                       ? availableAll
                       : quickLimit === 0
-                      ? []
-                      : availableAll.slice(0, quickLimit);
+                        ? []
+                        : availableAll.slice(0, quickLimit);
                   const dropdownItems =
                     quickLimit === -1
                       ? []
                       : quickLimit === 0
-                      ? availableAll
-                      : availableAll.slice(quickLimit);
+                        ? availableAll
+                        : availableAll.slice(quickLimit);
 
                   return (
                     <div className="space-y-1.5">
@@ -1156,13 +1182,11 @@ export default function HabitIntensityModal({
                               }}
                               aria-label="Weitere Übungen"
                               aria-expanded={showMoreExercises}
-                              className={`h-8 px-2.5 rounded-xl text-xs font-medium border inline-flex items-center gap-1 transition-all active:scale-95 ${
-                                stripItems.length === 0 ? "flex-1 justify-between px-3" : "shrink-0"
-                              } ${
-                                showMoreExercises
+                              className={`h-8 px-2.5 rounded-xl text-xs font-medium border inline-flex items-center gap-1 transition-all active:scale-95 ${stripItems.length === 0 ? "flex-1 justify-between px-3" : "shrink-0"
+                                } ${showMoreExercises
                                   ? accentUi.chipActive
                                   : "bg-slate-50 dark:bg-neutral-800 border-slate-200 dark:border-neutral-700 text-slate-600 dark:text-neutral-300"
-                              }`}
+                                }`}
                             >
                               <span>
                                 {stripItems.length === 0
@@ -1294,38 +1318,91 @@ export default function HabitIntensityModal({
                                   </div>
 
                                   <div className="space-y-1.5">
-                                    {(ex.setList || []).map((st, setIdx) => (
-                                      <div
-                                        key={setIdx}
-                                        className="flex items-center gap-1.5"
-                                      >
-                                        <span className="w-4 text-[11px] font-semibold tabular-nums text-slate-400 text-center shrink-0">
-                                          {setIdx + 1}.
-                                        </span>
+                                    {(() => {
+                                      const repOnly =
+                                        discipline === "free" ||
+                                        isRepOnlyExercise(ex.name);
+                                      const hist = exerciseBestMap.get(
+                                        ex.name.trim().toLowerCase()
+                                      );
+                                      let runningMaxW = repOnly
+                                        ? 0
+                                        : hist?.maxWeight || 0;
+                                      let runningMaxReps = hist?.maxReps || 0;
 
-                                        {renderSetField(exIdx, setIdx, "reps", st, {
-                                          ariaLabel: "Wiederholungen",
-                                          unit: "Wdh",
-                                        })}
+                                      return (ex.setList || []).map((st, setIdx) => {
+                                        const curW = repOnly
+                                          ? 0
+                                          : Number(st.weight || 0);
+                                        const curR = Number(st.reps || 0);
+                                        let isSetPR = false;
 
-                                        {discipline !== "free" &&
-                                          renderSetField(exIdx, setIdx, "weight", st, {
-                                            ariaLabel: "Gewicht in kg",
-                                            decimal: true,
-                                            placeholder: "0",
-                                            unit: "kg",
-                                          })}
+                                        if (hist && curR > 0) {
+                                          if (
+                                            !repOnly &&
+                                            curW > 0 &&
+                                            runningMaxW > 0 &&
+                                            curW > runningMaxW
+                                          ) {
+                                            isSetPR = true;
+                                            runningMaxW = curW;
+                                          } else if (
+                                            (repOnly ||
+                                              (curW === 0 &&
+                                                (hist.maxWeight || 0) === 0)) &&
+                                            runningMaxReps > 0 &&
+                                            curR > runningMaxReps
+                                          ) {
+                                            isSetPR = true;
+                                            runningMaxReps = curR;
+                                          }
+                                        }
 
-                                        <button
-                                          type="button"
-                                          onClick={() => removeSetFromExercise(exIdx, setIdx)}
-                                          aria-label="Satz entfernen"
-                                          className="w-5 text-slate-400 hover:text-rose-500 p-0.5 flex items-center justify-center shrink-0"
-                                        >
-                                          <X size={13} />
-                                        </button>
-                                      </div>
-                                    ))}
+                                        return (
+                                          <div
+                                            key={setIdx}
+                                            className="flex items-center gap-1.5"
+                                          >
+                                            <span className="w-4 text-[11px] font-semibold tabular-nums text-slate-400 text-center shrink-0">
+                                              {setIdx + 1}.
+                                            </span>
+
+                                            {renderSetField(exIdx, setIdx, "reps", st, {
+                                              ariaLabel: "Wiederholungen",
+                                              unit: "Wdh",
+                                            })}
+
+                                            {!repOnly &&
+                                              renderSetField(exIdx, setIdx, "weight", st, {
+                                                ariaLabel: "Gewicht in kg",
+                                                decimal: true,
+                                                placeholder: "0",
+                                                unit: "kg",
+                                              })}
+
+                                            {isSetPR && (
+                                              <span
+                                                title="Neuer PR!"
+                                                aria-label="Neuer PR!"
+                                                className="h-10 inline-flex items-center justify-center gap-1 px-2 rounded-xl bg-amber-500/15 border border-amber-500/30 text-amber-600 dark:text-amber-300 text-[10px] font-extrabold leading-none shrink-0"
+                                              >
+                                                <Trophy size={11} />
+                                                <span>PR</span>
+                                              </span>
+                                            )}
+
+                                            <button
+                                              type="button"
+                                              onClick={() => removeSetFromExercise(exIdx, setIdx)}
+                                              aria-label="Satz entfernen"
+                                              className="w-5 text-slate-400 hover:text-rose-500 p-0.5 flex items-center justify-center shrink-0"
+                                            >
+                                              <X size={13} />
+                                            </button>
+                                          </div>
+                                        );
+                                      });
+                                    })()}
                                   </div>
 
                                   <button

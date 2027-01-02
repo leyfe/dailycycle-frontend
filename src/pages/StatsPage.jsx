@@ -277,6 +277,10 @@ export default function StatsPage() {
     challenges,
     bodyWeights,
     logBodyWeight,
+    testIntervalDays,
+    setTestIntervalDays,
+    isSplitTestDue,
+    getDaysSinceLastTestForSplit,
   } = useContext(AppContext);
 
   const [rangeKey, setRangeKey] = useState("30");
@@ -306,7 +310,17 @@ export default function StatsPage() {
   const [showLastRunDetail, setShowLastRunDetail] = useState(false);
   const [activeKpiModal, setActiveKpiModal] = useState(null);
   const [overallMetric, setOverallMetric] = useState("count");
+  const [volumeScope, setVolumeScope] = useState("month");
+  const [volumeMonth, setVolumeMonth] = useState(() => {
+    const now = new Date();
+    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+  });
+  const [volumeYear, setVolumeYear] = useState(() =>
+    String(new Date().getFullYear())
+  );
   const [weightInput, setWeightInput] = useState("");
+  const [weightDate, setWeightDate] = useState(() => toISO(new Date()));
+  const [showWeightEntry, setShowWeightEntry] = useState(false);
   const [selectedTestExercise, setSelectedTestExercise] = useState(null);
   const [showQuickLog, setShowQuickLog] = useState(false);
   const [showTestModal, setShowTestModal] = useState(false);
@@ -1554,6 +1568,131 @@ export default function StatsPage() {
     }
   }, [latestBodyWeight]);
 
+  const volumeStats = useMemo(() => {
+    const matching = (sessions || []).filter((s) =>
+      disciplineFilter.length === 0
+        ? true
+        : disciplineFilter.includes(s.discipline)
+    );
+
+    const currentMonthKey = `${today.getFullYear()}-${String(
+      today.getMonth() + 1
+    ).padStart(2, "0")}`;
+    const currentYearKey = String(today.getFullYear());
+
+    let minMonthKey = currentMonthKey;
+    let minYearKey = currentYearKey;
+    for (const s of matching) {
+      if (!s?.date || s.date.length < 7) continue;
+      const mKey = s.date.slice(0, 7);
+      const yKey = s.date.slice(0, 4);
+      if (mKey < minMonthKey) minMonthKey = mKey;
+      if (yKey < minYearKey) minYearKey = yKey;
+    }
+
+    const periodSessions = matching.filter((s) => {
+      if (!s?.date) return false;
+      if (volumeScope === "month") return s.date.startsWith(volumeMonth);
+      if (volumeScope === "year") return s.date.startsWith(volumeYear);
+      return true;
+    });
+
+    const exMap = new Map();
+    let totalMinutes = 0;
+    let runKm = 0;
+    let swimM = 0;
+
+    for (const s of periodSessions) {
+      totalMinutes += Number(s.duration || 0);
+      if (s.discipline === "running") runKm += Number(s.distance || 0);
+      if (s.discipline === "swimming") swimM += Number(s.distance || 0);
+
+      for (const ex of s.exercises || []) {
+        if (!ex?.name) continue;
+        const key = ex.name.trim().toLowerCase();
+        if (!exMap.has(key)) {
+          exMap.set(key, {
+            name: ex.name.trim(),
+            totalReps: 0,
+            totalWeightKg: 0,
+            sessionsCount: 0,
+            bestSessionReps: 0,
+          });
+        }
+        const entry = exMap.get(key);
+        const list =
+          Array.isArray(ex.setList) && ex.setList.length > 0 ? ex.setList : null;
+
+        let sessionReps = 0;
+        let sessionWeightKg = 0;
+
+        if (list) {
+          for (const st of list) {
+            const r = Number(st.reps || 0);
+            const w = Number(st.weight || 0);
+            sessionReps += r;
+            if (w > 0 && r > 0) sessionWeightKg += w * r;
+          }
+        } else {
+          const sets = Number(ex.sets || 0);
+          const reps = Number(ex.reps || 0);
+          sessionReps = sets > 0 && reps > 0 ? sets * reps : reps;
+          const w = Number(ex.weight || 0);
+          if (w > 0 && sessionReps > 0) sessionWeightKg += w * sessionReps;
+        }
+
+        entry.totalReps += sessionReps;
+        entry.totalWeightKg += sessionWeightKg;
+        entry.sessionsCount += 1;
+        if (sessionReps > entry.bestSessionReps) {
+          entry.bestSessionReps = sessionReps;
+        }
+      }
+    }
+
+    const exercises = Array.from(exMap.values()).sort(
+      (a, b) => b.totalReps - a.totalReps || b.totalWeightKg - a.totalWeightKg
+    );
+    const totalRepsAll = exercises.reduce((sum, e) => sum + e.totalReps, 0);
+    const totalWeightKgAll = exercises.reduce(
+      (sum, e) => sum + e.totalWeightKg,
+      0
+    );
+
+    const [yStr, mStr] = volumeMonth.split("-");
+    const monthLabel = new Intl.DateTimeFormat("de-DE", {
+      month: "long",
+      year: "numeric",
+    }).format(new Date(Number(yStr), Number(mStr) - 1, 1));
+
+    return {
+      sessionsCount: periodSessions.length,
+      totalMinutes,
+      runKm,
+      swimM,
+      exercises,
+      totalRepsAll,
+      totalWeightKgAll,
+      monthLabel,
+      canPrevMonth: volumeMonth > minMonthKey,
+      canNextMonth: volumeMonth < currentMonthKey,
+      canPrevYear: volumeYear > minYearKey,
+      canNextYear: volumeYear < currentYearKey,
+    };
+  }, [sessions, disciplineFilter, today, volumeScope, volumeMonth, volumeYear]);
+
+  const shiftVolumeMonth = (delta) => {
+    const [y, m] = volumeMonth.split("-").map(Number);
+    const d = new Date(y, m - 1 + delta, 1);
+    setVolumeMonth(
+      `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`
+    );
+  };
+
+  const shiftVolumeYear = (delta) => {
+    setVolumeYear((prev) => String(Number(prev) + delta));
+  };
+
   return (
     <div
       className={`min-h-screen ${
@@ -1816,6 +1955,39 @@ export default function StatsPage() {
               </CardBody>
             </Card>
           )}
+
+          <Card
+            isPressable
+            onPress={() => setActiveKpiModal("volume")}
+            className="backdrop-blur-xl bg-white/65 dark:bg-neutral-900/55 border border-white/60 dark:border-white/10 shadow-lg shadow-slate-900/5 dark:shadow-black/25 transition-all"
+          >
+            <CardBody className="p-3.5 flex flex-row items-center gap-3 text-left">
+              <div className="p-2 rounded-xl bg-fuchsia-500/15 text-fuchsia-500 shrink-0">
+                <Icons.Layers size={18} />
+              </div>
+              <div className="min-w-0">
+                <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 dark:text-neutral-500 truncate">
+                  Gesamt-Volumen
+                </div>
+                <div className="text-lg font-bold text-slate-900 dark:text-white leading-tight mt-0.5 tabular-nums truncate">
+                  {volumeStats.totalRepsAll > 0
+                    ? `${volumeStats.totalRepsAll.toLocaleString("de-DE")} Wdh.`
+                    : volumeStats.totalWeightKgAll > 0
+                    ? `${Math.round(volumeStats.totalWeightKgAll).toLocaleString("de-DE")} kg`
+                    : `${volumeStats.sessionsCount} Einh.`}
+                </div>
+                <div className="text-[11px] text-slate-500 dark:text-neutral-400 truncate capitalize">
+                  {volumeStats.exercises[0]
+                    ? `${volumeStats.exercises[0].name}: ${volumeStats.exercises[0].totalReps.toLocaleString("de-DE")}`
+                    : volumeScope === "month"
+                    ? volumeStats.monthLabel
+                    : volumeScope === "year"
+                    ? volumeYear
+                    : "Alle Zeiten"}
+                </div>
+              </div>
+            </CardBody>
+          </Card>
         </section>
 
         {/* Thema 1: Verlauf & Leistung (horizontal scrollbar) */}
@@ -2354,62 +2526,95 @@ export default function StatsPage() {
           <Card className="w-full backdrop-blur-xl bg-white/65 dark:bg-neutral-900/55 border border-white/60 dark:border-white/10 shadow-lg shadow-slate-900/5 dark:shadow-black/25">
             <CardBody className="p-4 space-y-3">
               <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <Scale size={15} className="text-teal-500" />
-                  <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                <div className="flex items-center gap-2 min-w-0">
+                  <Scale size={15} className="text-teal-500 shrink-0" />
+                  <h3 className="text-sm font-bold text-slate-900 dark:text-white truncate">
                     Gewichtsverlauf
                   </h3>
                 </div>
-                {bodyWeightStats.latest && (
-                  <div className="flex items-center gap-1.5">
-                    <span className="text-sm font-bold text-slate-900 dark:text-white">
-                      {bodyWeightStats.latest.weight} kg
-                    </span>
-                    {bodyWeightStats.delta !== null && bodyWeightStats.delta !== 0 && (
-                      <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-teal-500/15 text-teal-600 dark:text-teal-400">
-                        {bodyWeightStats.delta > 0
-                          ? `+${bodyWeightStats.delta}`
-                          : bodyWeightStats.delta}{" "}
-                        kg
+                <div className="flex items-center gap-1.5 shrink-0">
+                  {bodyWeightStats.latest && (
+                    <>
+                      <span className="text-sm font-bold text-slate-900 dark:text-white tabular-nums">
+                        {bodyWeightStats.latest.weight} kg
                       </span>
-                    )}
-                  </div>
-                )}
+                      {bodyWeightStats.delta !== null && bodyWeightStats.delta !== 0 && (
+                        <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-teal-500/15 text-teal-600 dark:text-teal-400 tabular-nums">
+                          {bodyWeightStats.delta > 0
+                            ? `+${bodyWeightStats.delta}`
+                            : bodyWeightStats.delta}{" "}
+                          kg
+                        </span>
+                      )}
+                    </>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setShowWeightEntry((v) => !v)}
+                    aria-label="Neuer Gewichtseintrag"
+                    className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-all ${
+                      showWeightEntry
+                        ? "bg-teal-500 text-white shadow-sm"
+                        : "bg-slate-100 dark:bg-neutral-800 text-slate-700 dark:text-neutral-200 hover:bg-slate-200/80 dark:hover:bg-neutral-700"
+                    }`}
+                  >
+                    <Icons.Plus
+                      size={12}
+                      className={`transition-transform ${
+                        showWeightEntry ? "rotate-45" : ""
+                      }`}
+                    />
+                    <span>Eintrag</span>
+                  </button>
+                </div>
               </div>
 
-              <div className="flex items-center gap-2">
-                <input
-                  type="number"
-                  step="0.1"
-                  inputMode="decimal"
-                  placeholder={
-                    bodyWeightStats.latest
-                      ? `Aktuell ${bodyWeightStats.latest.weight} kg`
-                      : "z. B. 78.5 kg"
-                  }
-                  value={weightInput}
-                  onChange={(e) => setWeightInput(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" && String(weightInput).trim()) {
-                      logBodyWeight(weightInput);
-                      toast.success(`Gewicht gespeichert: ${weightInput} kg`);
+              {showWeightEntry && (
+                <div className="flex items-center gap-2 pt-0.5">
+                  <input
+                    type="number"
+                    step="0.1"
+                    inputMode="decimal"
+                    autoFocus
+                    placeholder={
+                      bodyWeightStats.latest
+                        ? `Aktuell ${bodyWeightStats.latest.weight} kg`
+                        : "z. B. 78.5 kg"
                     }
-                  }}
-                  className="flex-1 min-w-0 w-full h-9 px-3 rounded-xl bg-slate-100 dark:bg-neutral-800 text-sm font-semibold text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-500/40"
-                />
-                <Button
-                  size="sm"
-                  radius="lg"
-                  className="h-9 px-3.5 bg-gradient-to-r from-teal-500 to-emerald-500 text-white font-semibold text-xs shrink-0"
-                  onPress={() => {
-                    if (!String(weightInput).trim()) return;
-                    logBodyWeight(weightInput);
-                    toast.success(`Gewicht gespeichert: ${weightInput} kg`);
-                  }}
-                >
-                  Speichern
-                </Button>
-              </div>
+                    value={weightInput}
+                    onChange={(e) => setWeightInput(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" && String(weightInput).trim()) {
+                        logBodyWeight(weightInput, weightDate || todayISO);
+                        toast.success(`Gewicht gespeichert: ${weightInput} kg`);
+                        setShowWeightEntry(false);
+                      }
+                    }}
+                    className="flex-1 min-w-0 w-full h-9 px-3 rounded-xl bg-slate-100 dark:bg-neutral-800 text-sm font-semibold text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-500/40"
+                  />
+                  <input
+                    type="date"
+                    value={weightDate}
+                    max={todayISO}
+                    onChange={(e) => setWeightDate(e.target.value)}
+                    aria-label="Datum"
+                    className="h-9 px-2 rounded-xl bg-slate-100 dark:bg-neutral-800 text-xs font-semibold text-slate-700 dark:text-neutral-200 focus:outline-none focus:ring-2 focus:ring-teal-500/40 shrink-0"
+                  />
+                  <Button
+                    size="sm"
+                    radius="lg"
+                    className="h-9 px-3.5 bg-gradient-to-r from-teal-500 to-emerald-500 text-white font-semibold text-xs shrink-0"
+                    onPress={() => {
+                      if (!String(weightInput).trim()) return;
+                      logBodyWeight(weightInput, weightDate || todayISO);
+                      toast.success(`Gewicht gespeichert: ${weightInput} kg`);
+                      setShowWeightEntry(false);
+                    }}
+                  >
+                    Speichern
+                  </Button>
+                </div>
+              )}
 
               <div className="pt-1">
                 <ProgressionChart
@@ -2588,10 +2793,10 @@ export default function StatsPage() {
           )}
         </CarouselSection>
 
-        {/* Thema 3: Testwoche & Disziplinen (horizontal scrollbar) */}
-        {(testComparisons.length > 0 || activeDisciplineStats.length > 0) && (
-          <CarouselSection title="Testwoche & Disziplinen">
-            {testComparisons.length > 0 && (
+        {/* Thema 3: Benchmarks & Disziplinen (horizontal scrollbar) */}
+        {(testComparisons.length > 0 || activeDisciplineStats.length > 0 || (GYM_SPLITS[gymConfig?.split]?.days || []).length > 0) && (
+          <CarouselSection title="Benchmarks & Disziplinen">
+            {(testComparisons.length > 0 || (GYM_SPLITS[gymConfig?.split]?.days || []).length > 0) && (
               <Card className="snap-center shrink-0 w-full backdrop-blur-xl bg-white/65 dark:bg-neutral-900/55 border border-amber-500/30 shadow-lg shadow-slate-900/5 dark:shadow-black/25">
                 <CardBody className="p-4 space-y-3">
                   <div className="flex items-center justify-between gap-2">
@@ -2601,7 +2806,50 @@ export default function StatsPage() {
                         Testtag-Fortschritt
                       </h2>
                     </div>
+                    <div className="flex gap-0.5 p-0.5 rounded-lg bg-slate-100 dark:bg-neutral-800 text-[10px] font-semibold">
+                      {[30, 60, 90].map((d) => (
+                        <button
+                          key={d}
+                          type="button"
+                          onClick={() => setTestIntervalDays?.(d)}
+                          className={`px-2 py-0.5 rounded-md transition-all ${
+                            testIntervalDays === d
+                              ? "bg-amber-500 text-white shadow-sm"
+                              : "text-slate-500 dark:text-neutral-400"
+                          }`}
+                        >
+                          {d}T
+                        </button>
+                      ))}
+                    </div>
                   </div>
+                  {(GYM_SPLITS[gymConfig?.split]?.days || []).length > 0 && (
+                    <div className="flex flex-wrap gap-1.5">
+                      {(GYM_SPLITS[gymConfig?.split]?.days || []).map((day) => {
+                        const due = isSplitTestDue?.(todayISO, day);
+                        const daysAgo = getDaysSinceLastTestForSplit?.(todayISO, day);
+                        return (
+                          <span
+                            key={day}
+                            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[11px] font-semibold border ${
+                              due
+                                ? "bg-amber-500/15 border-amber-500/30 text-amber-600 dark:text-amber-300"
+                                : "bg-emerald-500/10 border-emerald-500/25 text-emerald-600 dark:text-emerald-400"
+                            }`}
+                          >
+                            <span>{day}</span>
+                            <span className="opacity-80">
+                              {due
+                                ? daysAgo == null
+                                  ? "· offen"
+                                  : `· fällig (${daysAgo}T)`
+                                : `· ✓ (${daysAgo}T)`}
+                            </span>
+                          </span>
+                        );
+                      })}
+                    </div>
+                  )}
                   <div className="space-y-2.5 max-h-60 overflow-y-auto pr-0.5">
                     {testComparisons.map((tc) => (
                       <div key={tc.splitDay} className="space-y-1">
@@ -3083,6 +3331,8 @@ export default function StatsPage() {
                       ? "bg-indigo-500/15 text-indigo-500 border-indigo-500/30"
                       : activeKpiModal === "time"
                       ? "bg-violet-500/15 text-violet-500 border-violet-500/30"
+                      : activeKpiModal === "volume"
+                      ? "bg-fuchsia-500/15 text-fuchsia-500 border-fuchsia-500/30"
                       : "bg-sky-500/15 text-sky-500 border-sky-500/30"
                   }`}
                 >
@@ -3090,6 +3340,7 @@ export default function StatsPage() {
                   {activeKpiModal === "sessions" && <Activity size={18} />}
                   {activeKpiModal === "time" && <Clock size={18} />}
                   {activeKpiModal === "distance" && <Route size={18} />}
+                  {activeKpiModal === "volume" && <Icons.Layers size={18} />}
                 </div>
                 <div>
                   <div className="text-base font-bold text-slate-900 dark:text-white">
@@ -3099,12 +3350,20 @@ export default function StatsPage() {
                       ? "Einheiten"
                       : activeKpiModal === "time"
                       ? "Trainingszeit"
+                      : activeKpiModal === "volume"
+                      ? "Gesamt-Volumen"
                       : kpis.runKm > 0
                       ? "Lauf- & Schwimmdistanz"
                       : "Schwimmdistanz"}
                   </div>
-                  <div className="text-xs font-normal text-slate-500 dark:text-neutral-400">
-                    Zeitraum: {overallTrend.rangeLabel}
+                  <div className="text-xs font-normal text-slate-500 dark:text-neutral-400 capitalize">
+                    {activeKpiModal === "volume"
+                      ? volumeScope === "month"
+                        ? volumeStats.monthLabel
+                        : volumeScope === "year"
+                        ? volumeYear
+                        : "Alle Zeiten"
+                      : `Zeitraum: ${overallTrend.rangeLabel}`}
                   </div>
                 </div>
               </ModalHeader>
@@ -3393,6 +3652,230 @@ export default function StatsPage() {
                         </div>
                       );
                     })()}
+                  </div>
+                )}
+
+                {activeKpiModal === "volume" && (
+                  <div className="space-y-3.5">
+                    {/* Zeitraum-Reiter */}
+                    <div className="grid grid-cols-3 gap-1 p-1 rounded-2xl bg-slate-100 dark:bg-neutral-800/90 text-xs font-semibold">
+                      {[
+                        { key: "month", label: "Monat" },
+                        { key: "year", label: "Jahr" },
+                        { key: "all", label: "Gesamt" },
+                      ].map((tab) => (
+                        <button
+                          key={tab.key}
+                          type="button"
+                          onClick={() => setVolumeScope(tab.key)}
+                          className={`py-1.5 rounded-xl transition-all ${
+                            volumeScope === tab.key
+                              ? "bg-gradient-to-r from-fuchsia-500 to-indigo-600 text-white shadow-sm"
+                              : "text-slate-600 dark:text-neutral-400 hover:text-slate-900 dark:hover:text-white"
+                          }`}
+                        >
+                          {tab.label}
+                        </button>
+                      ))}
+                    </div>
+
+                    {/* Monats- / Jahres-Navigation */}
+                    {volumeScope !== "all" && (
+                      <div className="flex items-center justify-between px-2 py-1.5 rounded-2xl bg-slate-100/80 dark:bg-neutral-800/60 border border-slate-200/60 dark:border-neutral-800">
+                        <button
+                          type="button"
+                          aria-label="Vorheriger Zeitraum"
+                          disabled={
+                            volumeScope === "month"
+                              ? !volumeStats.canPrevMonth
+                              : !volumeStats.canPrevYear
+                          }
+                          onClick={() =>
+                            volumeScope === "month"
+                              ? shiftVolumeMonth(-1)
+                              : shiftVolumeYear(-1)
+                          }
+                          className="p-1.5 rounded-xl text-slate-600 dark:text-neutral-300 disabled:opacity-30 hover:bg-white/80 dark:hover:bg-neutral-700/70 transition-colors"
+                        >
+                          <Icons.ChevronLeft size={16} />
+                        </button>
+                        <span className="text-xs font-bold text-slate-900 dark:text-white capitalize">
+                          {volumeScope === "month"
+                            ? volumeStats.monthLabel
+                            : volumeYear}
+                        </span>
+                        <button
+                          type="button"
+                          aria-label="Nächster Zeitraum"
+                          disabled={
+                            volumeScope === "month"
+                              ? !volumeStats.canNextMonth
+                              : !volumeStats.canNextYear
+                          }
+                          onClick={() =>
+                            volumeScope === "month"
+                              ? shiftVolumeMonth(1)
+                              : shiftVolumeYear(1)
+                          }
+                          className="p-1.5 rounded-xl text-slate-600 dark:text-neutral-300 disabled:opacity-30 hover:bg-white/80 dark:hover:bg-neutral-700/70 transition-colors"
+                        >
+                          <Icons.ChevronRight size={16} />
+                        </button>
+                      </div>
+                    )}
+
+                    {/* Hero-Kacheln */}
+                    {volumeStats.sessionsCount > 0 && (
+                      <div className="grid grid-cols-2 gap-2.5">
+                        <div className="p-3.5 rounded-2xl bg-gradient-to-br from-fuchsia-500/12 to-indigo-500/10 border border-fuchsia-500/20">
+                          <div className="text-[10px] font-semibold uppercase tracking-wider text-fuchsia-600 dark:text-fuchsia-400">
+                            Wiederholungen
+                          </div>
+                          <div className="text-2xl font-extrabold text-slate-900 dark:text-white tabular-nums mt-0.5">
+                            {volumeStats.totalRepsAll.toLocaleString("de-DE")}
+                          </div>
+                          <div className="text-[11px] text-slate-500 dark:text-neutral-400 tabular-nums mt-0.5">
+                            {volumeStats.sessionsCount}{" "}
+                            {volumeStats.sessionsCount === 1
+                              ? "Einheit"
+                              : "Einheiten"}
+                            {volumeStats.totalMinutes > 0
+                              ? ` · ${
+                                  volumeStats.totalMinutes >= 60
+                                    ? `${(volumeStats.totalMinutes / 60).toFixed(1)} h`
+                                    : `${volumeStats.totalMinutes} min`
+                                }`
+                              : ""}
+                          </div>
+                        </div>
+
+                        <div className="p-3.5 rounded-2xl bg-slate-100/80 dark:bg-neutral-800/60 border border-slate-200/70 dark:border-neutral-800">
+                          {volumeStats.totalWeightKgAll > 0 ? (
+                            <>
+                              <div className="text-[10px] font-semibold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
+                                Bewegt
+                              </div>
+                              <div className="text-2xl font-extrabold text-slate-900 dark:text-white tabular-nums mt-0.5">
+                                {Math.round(
+                                  volumeStats.totalWeightKgAll
+                                ).toLocaleString("de-DE")}{" "}
+                                <span className="text-sm font-bold text-slate-500">
+                                  kg
+                                </span>
+                              </div>
+                              {(volumeStats.runKm > 0 || volumeStats.swimM > 0) && (
+                                <div className="text-[11px] text-slate-500 dark:text-neutral-400 tabular-nums mt-0.5 truncate">
+                                  {volumeStats.runKm > 0
+                                    ? `${volumeStats.runKm.toFixed(1)} km`
+                                    : ""}
+                                  {volumeStats.runKm > 0 && volumeStats.swimM > 0
+                                    ? " · "
+                                    : ""}
+                                  {volumeStats.swimM > 0
+                                    ? `${volumeStats.swimM} m`
+                                    : ""}
+                                </div>
+                              )}
+                            </>
+                          ) : volumeStats.runKm > 0 || volumeStats.swimM > 0 ? (
+                            <>
+                              <div className="text-[10px] font-semibold uppercase tracking-wider text-sky-600 dark:text-sky-400">
+                                Distanz
+                              </div>
+                              <div className="text-2xl font-extrabold text-slate-900 dark:text-white tabular-nums mt-0.5">
+                                {volumeStats.runKm > 0
+                                  ? `${volumeStats.runKm.toFixed(1)} km`
+                                  : `${volumeStats.swimM} m`}
+                              </div>
+                              {volumeStats.runKm > 0 && volumeStats.swimM > 0 && (
+                                <div className="text-[11px] text-slate-500 dark:text-neutral-400 tabular-nums mt-0.5">
+                                  + {volumeStats.swimM} m Schwimmen
+                                </div>
+                              )}
+                            </>
+                          ) : (
+                            <>
+                              <div className="text-[10px] font-semibold uppercase tracking-wider text-violet-600 dark:text-violet-400">
+                                Übungen
+                              </div>
+                              <div className="text-2xl font-extrabold text-slate-900 dark:text-white tabular-nums mt-0.5">
+                                {volumeStats.exercises.length}
+                              </div>
+                              <div className="text-[11px] text-slate-500 dark:text-neutral-400 mt-0.5">
+                                erfasst
+                              </div>
+                            </>
+                          )}
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Übungs-Liste mit Proportional-Balken */}
+                    {volumeStats.exercises.length > 0 ? (() => {
+                      const maxReps = Math.max(
+                        1,
+                        ...volumeStats.exercises.map((e) => e.totalReps)
+                      );
+                      return (
+                        <div className="rounded-2xl bg-slate-100/70 dark:bg-neutral-800/50 border border-slate-200/70 dark:border-neutral-800 p-3 space-y-2.5">
+                          {volumeStats.exercises.map((ex, idx) => {
+                            const pct = Math.max(
+                              4,
+                              Math.round((ex.totalReps / maxReps) * 100)
+                            );
+                            return (
+                              <div key={ex.name} className="space-y-1">
+                                <div className="flex items-baseline justify-between gap-2">
+                                  <div className="flex items-baseline gap-2 min-w-0">
+                                    <span className="text-[10px] font-bold text-slate-400 dark:text-neutral-500 tabular-nums w-4 shrink-0">
+                                      {idx + 1}.
+                                    </span>
+                                    <span className="font-bold text-xs text-slate-900 dark:text-white truncate">
+                                      {ex.name}
+                                    </span>
+                                    <span className="text-[10px] text-slate-400 dark:text-neutral-500 tabular-nums shrink-0">
+                                      {ex.sessionsCount}×
+                                      {ex.bestSessionReps > 0
+                                        ? ` · Max ${ex.bestSessionReps.toLocaleString("de-DE")}`
+                                        : ""}
+                                    </span>
+                                  </div>
+                                  <div className="text-right shrink-0 tabular-nums">
+                                    <span className="text-xs font-extrabold text-indigo-600 dark:text-indigo-400">
+                                      {ex.totalReps.toLocaleString("de-DE")}
+                                    </span>
+                                    <span className="text-[10px] text-slate-500 dark:text-neutral-400 ml-0.5">
+                                      Wdh.
+                                    </span>
+                                    {ex.totalWeightKg > 0 && (
+                                      <span className="text-[10px] text-slate-400 dark:text-neutral-500 ml-1.5">
+                                        ·{" "}
+                                        {Math.round(
+                                          ex.totalWeightKg
+                                        ).toLocaleString("de-DE")}{" "}
+                                        kg
+                                      </span>
+                                    )}
+                                  </div>
+                                </div>
+                                <div className="h-1.5 w-full rounded-full bg-slate-200/80 dark:bg-neutral-700/60 overflow-hidden">
+                                  <div
+                                    style={{ width: `${pct}%` }}
+                                    className="h-full rounded-full bg-gradient-to-r from-fuchsia-500 to-indigo-500"
+                                  />
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      );
+                    })() : (
+                      <div className="rounded-2xl bg-slate-100/70 dark:bg-neutral-800/50 border border-slate-200/70 dark:border-neutral-800 py-6 px-4 text-center text-xs text-slate-500 dark:text-neutral-400">
+                        {volumeStats.sessionsCount > 0
+                          ? "In diesem Zeitraum wurden keine einzelnen Übungen geloggt."
+                          : "Keine Einheiten in diesem Zeitraum erfasst."}
+                      </div>
+                    )}
                   </div>
                 )}
               </ModalBody>

@@ -10,8 +10,9 @@ import {
   ModalFooter,
   ModalHeader,
 } from "@nextui-org/react";
-import { Dumbbell, SlidersHorizontal, CheckCircle2, Flame, Plus } from "lucide-react";
+import { Dumbbell, SlidersHorizontal, CheckCircle2, Flame, Plus, Trophy } from "lucide-react";
 import { AppContext } from "../../context/AppContext";
+import { toISO } from "../index";
 import { weekIsoList } from "@/utils/habitUtils";
 import { GYM_SPLITS, GYM_SPLIT_LIST, BONUS_GYM_SUGGESTIONS, getNextSplitDay } from "@/utils/gymSplits";
 import ButtonConfetti from "../habits/ButtonConfetti";
@@ -42,6 +43,7 @@ export default function GymSplitCard({ onLogSplitDay }) {
     activeDate,
     detailedStreaks,
     getSplitForDate,
+    isSplitTestDue,
   } = useContext(AppContext);
   const [showConfig, setShowConfig] = useState(false);
 
@@ -50,6 +52,8 @@ export default function GymSplitCard({ onLogSplitDay }) {
   const [draftDays, setDraftDays] = useState(activeForToday.daysPerWeek || 4);
 
   const split = GYM_SPLITS[activeForToday.split] || GYM_SPLITS.ppl;
+  const todayISO = toISO(new Date());
+  const dueTestDays = split.days.filter((d) => isSplitTestDue?.(todayISO, d));
   const nextDay = useMemo(
     () => getNextSplitDay(activeForToday.split, sessions),
     [activeForToday.split, sessions]
@@ -256,6 +260,15 @@ export default function GymSplitCard({ onLogSplitDay }) {
                       </div>
                       <div className="text-sm font-bold text-slate-900 dark:text-white leading-tight flex items-center gap-1.5 mt-0.5">
                         <span className="truncate">{day}</span>
+                        {isSplitTestDue?.(todayISO, day) && (
+                          <span
+                            title="Testtag fällig"
+                            className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-300 text-[10px] font-bold shrink-0"
+                          >
+                            <Trophy size={10} />
+                            <span>Test</span>
+                          </span>
+                        )}
                         {splitStreak > 0 && (
                           <span
                             className={`text-[10px] px-1.5 py-0.5 rounded-full font-semibold shrink-0 ${
@@ -281,6 +294,15 @@ export default function GymSplitCard({ onLogSplitDay }) {
                   </button>
                 );
               })}
+            </div>
+          )}
+
+          {dueTestDays.length > 0 && goalReached && (
+            <div className="flex items-center gap-1.5 px-1 text-[11px] font-medium text-amber-600 dark:text-amber-400">
+              <Trophy size={12} className="shrink-0" />
+              <span className="truncate">
+                Test fällig: {dueTestDays.join(" · ")}
+              </span>
             </div>
           )}
 

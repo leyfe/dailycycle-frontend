@@ -165,29 +165,45 @@ export function formatSwimPace(distanceMeters, durationMin) {
   return `${adjMins}:${String(adjSecs).padStart(2, "0")} /100m`;
 }
 
+export const REP_ONLY_EXERCISES = new Set([
+  "klimmzüge",
+  "liegestütze",
+  "navy seal liegestütze",
+  "sit-ups",
+  "burpees",
+  "plank",
+]);
+
+export function isRepOnlyExercise(name) {
+  return REP_ONLY_EXERCISES.has(String(name || "").trim().toLowerCase());
+}
+
 export function formatExerciseSummary(ex) {
   if (!ex) return "";
+  const repOnly = isRepOnlyExercise(ex.name);
   const list = Array.isArray(ex.setList) && ex.setList.length > 0 ? ex.setList : null;
   if (list) {
     if (list.length === 1) {
       const s = list[0];
-      return `${s.reps || 0} Wdh${s.weight != null && s.weight !== "" ? ` @ ${s.weight}kg` : ""}`;
+      return `${s.reps || 0} Wdh${!repOnly && s.weight != null && s.weight !== "" ? ` @ ${s.weight}kg` : ""}`;
     }
     const allSame = list.every(
-      (s) => Number(s.reps) === Number(list[0].reps) && Number(s.weight ?? -1) === Number(list[0].weight ?? -1)
+      (s) =>
+        Number(s.reps) === Number(list[0].reps) &&
+        (repOnly || Number(s.weight ?? -1) === Number(list[0].weight ?? -1))
     );
     if (allSame) {
       const w = list[0].weight;
-      return `${list.length}×${list[0].reps}${w != null && w !== "" ? ` @ ${w}kg` : ""}`;
+      return `${list.length}×${list[0].reps}${!repOnly && w != null && w !== "" ? ` @ ${w}kg` : ""}`;
     }
     return list
-      .map((s) => `${s.reps || 0}${s.weight != null && s.weight !== "" ? `×${s.weight}kg` : ""}`)
+      .map((s) => `${s.reps || 0}${!repOnly && s.weight != null && s.weight !== "" ? `×${s.weight}kg` : ""}`)
       .join(" / ");
   }
 
   const sets = Number(ex.sets || 0);
   const reps = Number(ex.reps || 0);
-  const w = ex.weight != null && ex.weight !== "" ? ` @ ${ex.weight}kg` : "";
+  const w = !repOnly && ex.weight != null && ex.weight !== "" ? ` @ ${ex.weight}kg` : "";
   if (sets === 1) return `${reps} Wdh${w}`;
   if (sets > 0 && reps > 0) return `${sets}×${reps}${w}`;
   return w.trim();

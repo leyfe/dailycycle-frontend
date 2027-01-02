@@ -307,23 +307,49 @@ export function AppProvider({ children }) {
       }
     } catch {}
   };
+  // Monthly/periodic benchmark interval in days (30, 60, 90)
+  const [testIntervalDays, setTestIntervalDaysState] = useState(() => {
+    const val = Number(lsGet("dailycycle.testIntervalDays", 30));
+    return [30, 60, 90].includes(val) ? val : 30;
+  });
+
+  const setTestIntervalDays = (days) => {
+    const valid = [30, 60, 90].includes(Number(days)) ? Number(days) : 30;
+    setTestIntervalDaysState(valid);
+    lsSet("dailycycle.testIntervalDays", valid);
+  };
+
   // Monthly benchmark Testtage: [{ id, date, notes, results: [{ name, weight, reps }] }]
   const [testDays, setTestDays] = useState(() =>
     lsGet("dailycycle.testDays", [])
   );
 
-  const hasTestDayForSplitInMonth = (isoDate, splitDay) => {
-    if (!isoDate || !splitDay) return false;
-    const monthPrefix = String(isoDate).slice(0, 7);
+  const getDaysSinceLastTestForSplit = (isoDate, splitDay) => {
+    if (!isoDate || !splitDay) return null;
     const targetSplit = String(splitDay).trim().toLowerCase();
-    return (testDays || []).some(
-      (t) =>
-        String(t.date || "").startsWith(monthPrefix) &&
-        String(t.splitDay || t.split_day || "")
-          .trim()
-          .toLowerCase() === targetSplit
-    );
+    const refMs = new Date(`${String(isoDate).slice(0, 10)}T00:00:00`).getTime();
+    let latestDate = null;
+    for (const t of testDays || []) {
+      const sName = String(t.splitDay || t.split_day || "")
+        .trim()
+        .toLowerCase();
+      if (sName !== targetSplit || !t.date) continue;
+      if (!latestDate || t.date > latestDate) latestDate = t.date;
+    }
+    if (!latestDate) return null;
+    const lastMs = new Date(`${String(latestDate).slice(0, 10)}T00:00:00`).getTime();
+    return Math.floor((refMs - lastMs) / 86400000);
   };
+
+  const isSplitTestDue = (isoDate, splitDay, interval = testIntervalDays) => {
+    if (!splitDay) return false;
+    const days = getDaysSinceLastTestForSplit(isoDate, splitDay);
+    if (days === null) return true;
+    return days >= interval;
+  };
+
+  const hasTestDayForSplitInMonth = (isoDate, splitDay) =>
+    !isSplitTestDue(isoDate, splitDay);
 
   // Body weight entries: [{ date: "YYYY-MM-DD", weight: number }, ...]
   const [bodyWeights, setBodyWeights] = useState(() =>
@@ -1505,6 +1531,10 @@ export function AppProvider({ children }) {
         plannedTestWeeks,
         isDateInTestWeek,
         hasTestDayForSplitInMonth,
+        testIntervalDays,
+        setTestIntervalDays,
+        isSplitTestDue,
+        getDaysSinceLastTestForSplit,
         togglePlannedTestWeek,
         bodyWeights,
         logBodyWeight,

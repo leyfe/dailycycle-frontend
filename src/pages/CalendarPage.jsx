@@ -225,27 +225,6 @@ export default function CalendarPage() {
               size="sm"
               variant="flat"
               radius="full"
-              startContent={<Trophy size={14} />}
-              onPress={() => {
-                togglePlannedTestWeek(selectedISO);
-                toast.success(
-                  isSelectedPlannedTest
-                    ? "Testwoche entfernt"
-                    : "Testwoche für diese Woche geplant"
-                );
-              }}
-              className={`text-xs font-medium ${
-                isSelectedPlannedTest
-                  ? "bg-amber-500/15 text-amber-600 dark:text-amber-400"
-                  : "text-slate-600 dark:text-neutral-300"
-              }`}
-            >
-              {isSelectedPlannedTest ? "Testwoche ✓" : "Testwoche planen"}
-            </Button>
-            <Button
-              size="sm"
-              variant="flat"
-              radius="full"
               onPress={() => {
                 setViewMonth(new Date(today.getFullYear(), today.getMonth(), 1));
                 setSelectedDate(today);

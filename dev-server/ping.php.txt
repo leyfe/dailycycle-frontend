@@ -1,0 +1,6 @@
+<?php
+ini_set('display_errors', 1);
+error_reporting(E_ALL);
+require_once __DIR__ . '/db_connect.php';
+$c = new mysqli($host, $user, $pass, $db);
+echo $c->connect_error ? "FEHLER: " . $c->connect_error : "OK! Verbunden mit " . $db;

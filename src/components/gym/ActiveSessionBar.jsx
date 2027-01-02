@@ -107,7 +107,7 @@ export default function ActiveSessionBar() {
       const shouldLogTest =
         isDateInTestWeek(iso) ||
         (activeSession.discipline === "gym" &&
-          activeSession.focus &&
+          Boolean(activeSession.focus) &&
           !hasTestDayForSplitInMonth(iso, splitName));
       if (shouldLogTest) {
         const testResults = exercises.map((ex) => {

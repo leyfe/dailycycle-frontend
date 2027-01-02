@@ -1,5 +1,6 @@
 // src/components/todos/TodoModal.jsx
 import React, { useEffect, useState } from "react";
+import SheetHandle from "../ui/SheetHandle";
 import {
   Modal,
   ModalContent,
@@ -75,7 +76,8 @@ export default function TodoModal({
       <ModalContent>
         {(onClose) => (
           <>
-            <ModalHeader>
+            <SheetHandle onClose={onClose} />
+            <ModalHeader className="pt-2">
               {form.id != null ? "Aufgabe bearbeiten" : "Neue Aufgabe"}
             </ModalHeader>
             <ModalBody>
