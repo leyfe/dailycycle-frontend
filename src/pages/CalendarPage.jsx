@@ -1,5 +1,5 @@
 // src/pages/CalendarPage.jsx
-import React, { useContext, useMemo, useState } from "react";
+import React, { useContext, useEffect, useMemo, useRef, useState } from "react";
 import {
   Button,
   Input,
@@ -20,6 +20,9 @@ import {
   Dumbbell,
   CalendarRange,
   CheckCircle2,
+  SlidersHorizontal,
+  ChevronDown,
+  Check,
 } from "lucide-react";
 import BottomNav from "../components/layout/BottomNav";
 import Background from "../components/ui/Background";
@@ -29,9 +32,11 @@ import { AppContext } from "../context/AppContext";
 import { toast } from "react-hot-toast";
 import { toISO } from "../components";
 import {
+  DISCIPLINE_LIST,
   getDisciplineMeta,
   formatPace,
   formatSwimPace,
+  formatBikeSpeed,
   formatExerciseSummary,
 } from "@/utils/trainingConfig";
 import { GYM_SPLITS, GYM_SPLIT_LIST } from "@/utils/gymSplits";
@@ -68,6 +73,41 @@ export default function CalendarPage() {
   const [showLogModal, setShowLogModal] = useState(false);
   const [editSession, setEditSession] = useState(null);
   const [showSplitModal, setShowSplitModal] = useState(false);
+  const [showDisciplineMenu, setShowDisciplineMenu] = useState(false);
+  const disciplineDropdownRef = useRef(null);
+  const [disciplineFilter, setDisciplineFilter] = useState(() => {
+    try {
+      const saved = JSON.parse(
+        localStorage.getItem("dailycycle.calendar.disciplines") || "[]"
+      );
+      return Array.isArray(saved) ? saved : [];
+    } catch {
+      return [];
+    }
+  });
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(
+        "dailycycle.calendar.disciplines",
+        JSON.stringify(disciplineFilter)
+      );
+    } catch {}
+  }, [disciplineFilter]);
+
+  useEffect(() => {
+    if (!showDisciplineMenu) return;
+    const onPointerDown = (e) => {
+      if (
+        disciplineDropdownRef.current &&
+        !disciplineDropdownRef.current.contains(e.target)
+      ) {
+        setShowDisciplineMenu(false);
+      }
+    };
+    document.addEventListener("pointerdown", onPointerDown);
+    return () => document.removeEventListener("pointerdown", onPointerDown);
+  }, [showDisciplineMenu]);
 
   const [planDate, setPlanDate] = useState(toISO(today));
   const [planSplit, setPlanSplit] = useState("ppl");
@@ -87,11 +127,15 @@ export default function CalendarPage() {
     const map = new Map();
     for (const s of sessions || []) {
       if (!s?.date) continue;
+      const disc = s.discipline || "gym";
+      if (disciplineFilter.length > 0 && !disciplineFilter.includes(disc)) {
+        continue;
+      }
       if (!map.has(s.date)) map.set(s.date, []);
       map.get(s.date).push(s);
     }
     return map;
-  }, [sessions]);
+  }, [sessions, disciplineFilter]);
 
   const testsByDate = useMemo(() => {
     const map = new Map();
@@ -215,26 +259,98 @@ export default function CalendarPage() {
       {/* Background is rendered persistently in App.jsx */}
 
       <main className="max-w-3xl mx-auto px-4 pt-[max(0.75rem,env(safe-area-inset-top))] space-y-4">
-        <header className="sticky top-[max(0.5rem,env(safe-area-inset-top))] z-30 rounded-2xl px-3.5 py-2.5 backdrop-blur-2xl bg-white/60 dark:bg-neutral-900/55 border border-white/50 dark:border-white/10 shadow-lg shadow-slate-900/5 dark:shadow-black/30">
+        <header
+          ref={disciplineDropdownRef}
+          className="sticky top-[max(0.5rem,env(safe-area-inset-top))] z-30 rounded-2xl px-3.5 py-2.5 backdrop-blur-2xl bg-white/60 dark:bg-neutral-900/55 border border-white/50 dark:border-white/10 shadow-lg shadow-slate-900/5 dark:shadow-black/30"
+        >
           <div className="flex items-center justify-between gap-2">
-          <h1 className="text-lg font-bold text-slate-900 dark:text-white leading-tight">
-            Kalender
-          </h1>
-          <div className="flex items-center gap-1.5">
-            <Button
-              size="sm"
-              variant="flat"
-              radius="full"
-              onPress={() => {
-                setViewMonth(new Date(today.getFullYear(), today.getMonth(), 1));
-                setSelectedDate(today);
-              }}
-              className="text-xs font-semibold"
-            >
-              Heute
-            </Button>
+            <h1 className="text-lg font-bold text-slate-900 dark:text-white leading-tight">
+              Kalender
+            </h1>
+            <div className="flex items-center gap-1.5 min-w-0">
+              <button
+                type="button"
+                onClick={() => setShowDisciplineMenu((v) => !v)}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/80 dark:bg-neutral-900/80 border border-slate-200/80 dark:border-neutral-800 text-xs font-semibold text-slate-700 dark:text-neutral-200 active:scale-95 transition-all max-w-[170px]"
+              >
+                <SlidersHorizontal
+                  size={12}
+                  className="text-slate-500 dark:text-neutral-400 shrink-0"
+                />
+                <span className="truncate">
+                  {disciplineFilter.length === 0
+                    ? "Alle Sportarten"
+                    : disciplineFilter.length <= 2
+                    ? disciplineFilter
+                        .map((k) => getDisciplineMeta(k).label)
+                        .join(", ")
+                    : `${disciplineFilter.length} Sportarten`}
+                </span>
+                <ChevronDown
+                  size={13}
+                  className={`text-slate-500 dark:text-neutral-400 shrink-0 transition-transform duration-200 ${
+                    showDisciplineMenu ? "rotate-180" : ""
+                  }`}
+                />
+              </button>
+              <Button
+                size="sm"
+                variant="flat"
+                radius="full"
+                onPress={() => {
+                  setViewMonth(new Date(today.getFullYear(), today.getMonth(), 1));
+                  setSelectedDate(today);
+                }}
+                className="text-xs font-semibold shrink-0"
+              >
+                Heute
+              </Button>
+            </div>
           </div>
-          </div>
+
+          {showDisciplineMenu && (
+            <div className="absolute left-0 right-0 top-full mt-1.5 z-50 rounded-2xl p-2.5 backdrop-blur-2xl bg-white/95 dark:bg-neutral-900/95 border border-slate-200/80 dark:border-neutral-800 shadow-2xl shadow-slate-900/15 dark:shadow-black/50">
+              <div className="grid grid-cols-3 gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setDisciplineFilter([])}
+                  className={`flex items-center justify-center gap-1.5 py-2 px-2 rounded-xl border text-xs font-semibold transition-all ${
+                    disciplineFilter.length === 0
+                      ? "bg-gradient-to-r from-indigo-500 to-violet-600 text-white border-transparent shadow-sm"
+                      : "bg-slate-100/80 dark:bg-neutral-800/70 border-slate-200/70 dark:border-neutral-700 text-slate-600 dark:text-neutral-300"
+                  }`}
+                >
+                  {disciplineFilter.length === 0 && <Check size={12} />}
+                  <span>Alle</span>
+                </button>
+                {DISCIPLINE_LIST.map((d) => {
+                  const DIcon = Icons[d.icon] || Icons.Dumbbell;
+                  const active = disciplineFilter.includes(d.key);
+                  return (
+                    <button
+                      key={d.key}
+                      type="button"
+                      onClick={() =>
+                        setDisciplineFilter((prev) =>
+                          prev.includes(d.key)
+                            ? prev.filter((x) => x !== d.key)
+                            : [...prev, d.key]
+                        )
+                      }
+                      className={`flex items-center justify-center gap-1.5 py-2 px-2 rounded-xl border text-xs font-semibold transition-all ${
+                        active
+                          ? `${d.badgeClass} shadow-sm`
+                          : "bg-slate-100/80 dark:bg-neutral-800/70 border-slate-200/70 dark:border-neutral-700 text-slate-600 dark:text-neutral-300"
+                      }`}
+                    >
+                      <DIcon size={13} className="shrink-0" />
+                      <span className="truncate">{d.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
         </header>
 
         {/* Active Split Banner for Selected Date + Planner Trigger */}
@@ -485,6 +601,8 @@ export default function CalendarPage() {
                     ? formatPace(s.distance, s.duration)
                     : s.discipline === "swimming"
                     ? formatSwimPace(s.distance, s.duration)
+                    : s.discipline === "bike"
+                    ? formatBikeSpeed(s.distance, s.duration)
                     : null;
 
                 return (
@@ -512,7 +630,9 @@ export default function CalendarPage() {
                           {s.distance > 0 && (
                             <span>
                               · {s.distance}
-                              {s.discipline === "running" ? " km" : " m"}
+                              {s.discipline === "running" || s.discipline === "bike"
+                                ? " km"
+                                : " m"}
                             </span>
                           )}
                           {pace && <span>({pace})</span>}

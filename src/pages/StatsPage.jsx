@@ -2970,7 +2970,7 @@ export default function StatsPage() {
                                 <Flame size={12} /> {detailedStreaks.disciplines[d.key]} Wo. Streak
                               </span>
                             )}
-                            {d.key === "running" && d.distance > 0 && (
+                            {(d.key === "running" || d.key === "bike") && d.distance > 0 && (
                               <span>{d.distance.toFixed(1)} km</span>
                             )}
                             {d.key === "swimming" && d.distance > 0 && (

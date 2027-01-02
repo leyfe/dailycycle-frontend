@@ -67,22 +67,23 @@ export const TRAINING_DISCIPLINES = {
     defaultDuration: 40,
     defaultDistance: 1500, // Meter
   },
-  stretching: {
-    key: "stretching",
-    label: "Dehnen",
-    fullLabel: "Dehnen & Mobility",
-    icon: "HeartPulse",
-    accent: "amber",
-    badgeClass: "bg-amber-500/15 text-amber-600 dark:text-amber-300 border-amber-500/30",
-    ringColor: "#f59e0b",
-    gradFrom: "#f59e0b",
-    gradTo: "#f97316",
-    gradient: "from-amber-500/15 via-amber-500/5 to-transparent",
-    btnGradient: "from-amber-500 via-orange-500 to-amber-600 shadow-amber-500/30",
-    borderActive: "border-amber-500/40",
-    dotClass: "bg-amber-500",
-    focusOptions: ["Ganzkörper", "Hüfte & Beine", "Rücken & Schultern", "Nacken & Brust", "Cool-Down"],
-    defaultDuration: 15,
+  bike: {
+    key: "bike",
+    label: "Bike",
+    fullLabel: "Radfahren & Bike",
+    icon: "Bike",
+    accent: "fuchsia",
+    badgeClass: "bg-fuchsia-500/15 text-fuchsia-600 dark:text-fuchsia-300 border-fuchsia-500/30",
+    ringColor: "#d946ef",
+    gradFrom: "#d946ef",
+    gradTo: "#a855f7",
+    gradient: "from-fuchsia-500/15 via-fuchsia-500/5 to-transparent",
+    btnGradient: "from-fuchsia-500 via-purple-500 to-fuchsia-600 shadow-fuchsia-500/30",
+    borderActive: "border-fuchsia-500/40",
+    dotClass: "bg-fuchsia-500",
+    focusOptions: ["Locker", "Grundlage", "Tour", "Intervalle", "Ergometer"],
+    defaultDuration: 45,
+    defaultDistance: 20,
   },
   free: {
     key: "free",
@@ -101,6 +102,23 @@ export const TRAINING_DISCIPLINES = {
     focusOptions: ["Freeletics", "Bodyweight", "HIIT", "Urlaubs-Workout", "Challenge"],
     defaultDuration: 25,
   },
+  stretching: {
+    key: "stretching",
+    label: "Dehnen",
+    fullLabel: "Dehnen & Mobility",
+    icon: "HeartPulse",
+    accent: "amber",
+    badgeClass: "bg-amber-500/15 text-amber-600 dark:text-amber-300 border-amber-500/30",
+    ringColor: "#f59e0b",
+    gradFrom: "#f59e0b",
+    gradTo: "#f97316",
+    gradient: "from-amber-500/15 via-amber-500/5 to-transparent",
+    btnGradient: "from-amber-500 via-orange-500 to-amber-600 shadow-amber-500/30",
+    borderActive: "border-amber-500/40",
+    dotClass: "bg-amber-500",
+    focusOptions: ["Ganzkörper", "Hüfte & Beine", "Rücken & Schultern", "Nacken & Brust", "Cool-Down"],
+    defaultDuration: 15,
+  },
 };
 
 export const DISCIPLINE_LIST = Object.values(TRAINING_DISCIPLINES);
@@ -115,6 +133,15 @@ export function inferDiscipline(habit) {
   }
   if (nameText.includes("lauf") || nameText.includes("run") || nameText.includes("jog")) {
     return "running";
+  }
+  if (
+    nameText.includes("bike") ||
+    nameText.includes("rad") ||
+    nameText.includes("fahrrad") ||
+    nameText.includes("cycling") ||
+    nameText.includes("ergometer")
+  ) {
+    return "bike";
   }
   if (nameText.includes("dehn") || nameText.includes("stretch") || nameText.includes("mobil") || nameText.includes("yoga")) {
     return "stretching";
@@ -163,6 +190,14 @@ export function formatSwimPace(distanceMeters, durationMin) {
   const adjMins = secs === 60 ? mins + 1 : mins;
   const adjSecs = secs === 60 ? 0 : secs;
   return `${adjMins}:${String(adjSecs).padStart(2, "0")} /100m`;
+}
+
+export function formatBikeSpeed(distanceKm, durationMin) {
+  const d = Number(distanceKm);
+  const t = Number(durationMin);
+  if (!d || !t || d <= 0 || t <= 0) return null;
+  const kmh = d / (t / 60);
+  return `${kmh.toFixed(1)} km/h`;
 }
 
 export const REP_ONLY_EXERCISES = new Set([

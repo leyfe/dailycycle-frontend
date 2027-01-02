@@ -533,6 +533,8 @@ export default function HomePage() {
                           <div className="space-y-2">
                             {openHeroChallenges.map((ch) => {
                               const ringRatio = Math.max(0, Math.min(1, (ch.pct || 0) / 100));
+                              const isRunCh =
+                                ch.unit === "km" || ch.discipline === "running";
                               const startQuick = () => {
                                 setQuickLogPreset({
                                   discipline:
@@ -556,10 +558,20 @@ export default function HomePage() {
                                   key={ch.id}
                                   type="button"
                                   onClick={startQuick}
-                                  className="w-full rounded-2xl py-2.5 px-3.5 border flex items-center justify-between gap-3 active:scale-[0.98] transition-all bg-rose-500/8 dark:bg-rose-500/10 border-rose-500/20 hover:bg-rose-500/12 dark:hover:bg-rose-500/15"
+                                  className={`w-full rounded-2xl py-2.5 px-3.5 border flex items-center justify-between gap-3 active:scale-[0.98] transition-all ${
+                                    isRunCh
+                                      ? "bg-emerald-500/8 dark:bg-emerald-500/10 border-emerald-500/20 hover:bg-emerald-500/12 dark:hover:bg-emerald-500/15"
+                                      : "bg-rose-500/8 dark:bg-rose-500/10 border-rose-500/20 hover:bg-rose-500/12 dark:hover:bg-rose-500/15"
+                                  }`}
                                 >
                                   <div className="text-left min-w-0 flex-1">
-                                    <div className="text-[10px] uppercase tracking-wider font-semibold truncate text-rose-600/85 dark:text-rose-300/85">
+                                    <div
+                                      className={`text-[10px] uppercase tracking-wider font-semibold truncate ${
+                                        isRunCh
+                                          ? "text-emerald-600/85 dark:text-emerald-300/85"
+                                          : "text-rose-600/85 dark:text-rose-300/85"
+                                      }`}
+                                    >
                                       {ch.title}
                                     </div>
                                     <div className="text-sm font-bold text-slate-900 dark:text-white leading-tight truncate mt-0.5 tabular-nums">
@@ -569,10 +581,16 @@ export default function HomePage() {
                                   <div
                                     className="w-10 h-10 rounded-full p-[3px] shrink-0 transition-all duration-500 shadow-sm"
                                     style={{
-                                      background: `conic-gradient(#f43f5e ${Math.round(ringRatio * 360)}deg, rgba(244, 63, 94, 0.16) 0deg)`,
+                                      background: isRunCh
+                                        ? `conic-gradient(#10b981 ${Math.round(ringRatio * 360)}deg, rgba(16, 185, 129, 0.16) 0deg)`
+                                        : `conic-gradient(#f43f5e ${Math.round(ringRatio * 360)}deg, rgba(244, 63, 94, 0.16) 0deg)`,
                                     }}
                                   >
-                                    <span className="w-full h-full rounded-full bg-white dark:bg-neutral-900 flex items-center justify-center text-rose-500">
+                                    <span
+                                      className={`w-full h-full rounded-full bg-white dark:bg-neutral-900 flex items-center justify-center ${
+                                        isRunCh ? "text-emerald-500" : "text-rose-500"
+                                      }`}
+                                    >
                                       <Plus size={16} strokeWidth={2.5} />
                                     </span>
                                   </div>
@@ -872,6 +890,8 @@ export default function HomePage() {
             <div className="space-y-2">
               {challengeProgressList.map((ch) => {
                 const isDone = ch.achieved || ch.todayDone;
+                const isRunCh =
+                  ch.unit === "km" || ch.discipline === "running";
                 const ringRatio = Math.max(0, Math.min(1, ch.pct / 100));
                 return (
                   <div
@@ -884,7 +904,13 @@ export default function HomePage() {
                   >
                     <div className="flex flex-1 items-center justify-between gap-2 min-w-0">
                       <div className="flex flex-1 items-center gap-3 pl-1 min-w-0">
-                        <div className="p-2.5 rounded-xl border shrink-0 bg-rose-500/15 text-rose-600 dark:text-rose-300 border-rose-500/30">
+                        <div
+                          className={`p-2.5 rounded-xl border shrink-0 ${
+                            isRunCh
+                              ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-300 border-emerald-500/30"
+                              : "bg-rose-500/15 text-rose-600 dark:text-rose-300 border-rose-500/30"
+                          }`}
+                        >
                           <Target size={20} />
                         </div>
                         <div className="min-w-0 flex-1">

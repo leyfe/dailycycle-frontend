@@ -44,7 +44,7 @@ import { AppContext } from "@/context/AppContext";
 import Background from "../components/ui/Background.jsx";
 import BottomNav from "../components/layout/BottomNav.jsx";
 import HabitIntensityModal from "../components/habits/HabitIntensityModal.jsx";
-import { GYM_SPLIT_LIST } from "@/utils/gymSplits";
+import { GYM_SPLITS, GYM_SPLIT_LIST } from "@/utils/gymSplits";
 import { inferDiscipline } from "@/utils/trainingConfig";
 import { showConfirmToast } from "@/utils/confirmToast";
 
@@ -64,6 +64,7 @@ export default function SettingsPage() {
     completions,
     testDays,
     splitSchedule,
+    deleteSplitChange,
     groups,
     saveGroup,
     deleteGroup,
@@ -98,6 +99,7 @@ export default function SettingsPage() {
 
   const [showGroupModal, setShowGroupModal] = useState(false);
   const [showGymDaysPicker, setShowGymDaysPicker] = useState(false);
+  const [showPlannedSplits, setShowPlannedSplits] = useState(false);
   const [showDefaultSetsPicker, setShowDefaultSetsPicker] = useState(false);
   const [showTestIntervalPicker, setShowTestIntervalPicker] = useState(false);
   const [showQuickLimitPicker, setShowQuickLimitPicker] = useState(false);
@@ -369,6 +371,89 @@ export default function SettingsPage() {
                       {n}x
                     </button>
                   ))}
+                </div>
+              )}
+            </div>
+
+            <div className="pt-2.5 border-t border-slate-200/70 dark:border-neutral-800 space-y-2">
+              <button
+                type="button"
+                onClick={() => setShowPlannedSplits((v) => !v)}
+                className="w-full flex items-center justify-between py-1 text-left"
+              >
+                <span className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-neutral-400">
+                  Geplante Splits
+                </span>
+                <span className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-600 dark:text-neutral-300">
+                  {(splitSchedule || []).length > 0 && (
+                    <span className="px-2 py-0.5 rounded-full bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 text-[11px] tabular-nums">
+                      {(splitSchedule || []).length}
+                    </span>
+                  )}
+                  <ChevronDown
+                    size={14}
+                    className={`transition-transform ${showPlannedSplits ? "rotate-180" : ""}`}
+                  />
+                </span>
+              </button>
+
+              {showPlannedSplits && (
+                <div className="space-y-2 pt-1">
+                  {(splitSchedule || []).length > 0 ? (
+                    <div className="space-y-1.5">
+                      {[...splitSchedule]
+                        .sort((a, b) =>
+                          String(a.startDate || "").localeCompare(
+                            String(b.startDate || "")
+                          )
+                        )
+                        .map((item) => {
+                          const sp = GYM_SPLITS[item.split] || GYM_SPLITS.ppl;
+                          return (
+                            <div
+                              key={item.id}
+                              className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-slate-100/75 dark:bg-neutral-800/60 border border-slate-200/60 dark:border-neutral-700/50 text-xs"
+                            >
+                              <div className="min-w-0">
+                                <div className="font-semibold text-slate-900 dark:text-white truncate">
+                                  {sp.label}{" "}
+                                  <span className="text-indigo-600 dark:text-indigo-400 font-bold">
+                                    ({item.daysPerWeek}x/Wo.)
+                                  </span>
+                                </div>
+                                <div className="text-[11px] text-slate-500 dark:text-neutral-400 tabular-nums">
+                                  Ab {item.startDate}
+                                </div>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  deleteSplitChange?.(item.id);
+                                  toast.success("Geplanter Split entfernt");
+                                }}
+                                aria-label="Geplanten Split entfernen"
+                                className="p-1.5 rounded-lg text-slate-400 hover:text-rose-500 hover:bg-rose-500/10 transition-colors shrink-0"
+                              >
+                                <Trash2 size={14} />
+                              </button>
+                            </div>
+                          );
+                        })}
+                    </div>
+                  ) : (
+                    <p className="text-xs text-slate-500 dark:text-neutral-400">
+                      Keine zukünftigen Split-Wechsel geplant.
+                    </p>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={() => navigate("/calendar")}
+                    className="inline-flex items-center gap-1.5 text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:underline pt-0.5"
+                  >
+                    <CalendarRange size={13} />
+                    <span>Im Kalender planen</span>
+                  </button>
                 </div>
               )}
             </div>

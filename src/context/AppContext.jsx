@@ -466,6 +466,17 @@ export function AppProvider({ children }) {
       }
     }
 
+    if (newSession.discipline === "bike" && Number(newSession.distance) > 0) {
+      const prevBikes = others.filter((s) => s.discipline === "bike");
+      const prevBestKm = Math.max(
+        0,
+        ...prevBikes.map((s) => Number(s.distance || 0))
+      );
+      if (prevBestKm > 0 && Number(newSession.distance) > prevBestKm) {
+        prs.push(`Bike ${Number(newSession.distance)} km`);
+      }
+    }
+
     return prs;
   };
 
@@ -1493,7 +1504,7 @@ export function AppProvider({ children }) {
     }
 
     const disciplines = {};
-    for (const dKey of ["gym", "running", "swimming", "stretching", "free"]) {
+    for (const dKey of ["gym", "running", "swimming", "bike", "stretching", "free"]) {
       disciplines[dKey] = countConsecutiveWeeks((list) =>
         list.some((s) => s.discipline === dKey)
       );
